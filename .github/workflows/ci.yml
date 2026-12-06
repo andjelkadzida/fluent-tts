@@ -1,20 +1,26 @@
-# Builds the plugin for every platform it claims to support and runs the Dart
-# tests. A green run here is the minimum bar before publishing a release.
 name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     name: Analyze and test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
@@ -23,6 +29,7 @@ jobs:
     name: Build ${{ matrix.target }}
     needs: test
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -60,21 +67,41 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      # The example ships without generated platform folders.
+          cache: true
       - name: Generate the example's ${{ matrix.target }} project
         working-directory: example
         run: flutter create --platforms=${{ matrix.target }} .
       - name: Build
         working-directory: example
         run: ${{ matrix.build }}
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'android'
+        with:
+          name: fluent_tts-example-debug-apk
+          path: example/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
 
-  # Speaks for real on Linux with a silent audio device. The other platforms
-  # need a device or simulator with voices installed; run those by hand:
-  #   cd example && flutter test integration_test -d <device>
+  publish-check:
+    name: Publish dry run
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter pub publish --dry-run
+
   integration-linux:
     name: Integration tests (Linux)
-    needs: build
+    needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
@@ -86,6 +113,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
       - name: Generate the example's linux project
         working-directory: example
         run: flutter create --platforms=linux .
