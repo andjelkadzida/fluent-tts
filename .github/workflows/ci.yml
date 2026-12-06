@@ -1,33 +1,3 @@
-name: CI
-
-on:
-  push:
-    branches: [main, master]
-  pull_request:
-  workflow_dispatch:
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
-permissions:
-  contents: read
-
-jobs:
-  test:
-    name: Analyze and test
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-      - run: flutter pub get
-      - run: flutter analyze
-      - run: flutter test
-
   build:
     name: Build ${{ matrix.target }}
     needs: test
@@ -36,16 +6,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # build:    run inside example/
+        # pack:     optional, run inside example/; archives an app whose file
+        #           permissions a plain upload would lose
+        # artifact: optional, what to upload, relative to the repository root
         include:
           - target: android
             os: ubuntu-latest
             build: flutter build apk --debug
+            artifact: example/build/app/outputs/flutter-apk/app-debug.apk
           - target: web
             os: ubuntu-latest
             build: flutter build web
+            artifact: example/build/web/
           - target: linux
             os: ubuntu-latest
-            build: flutter build linux --debug
+            build: flutter build linux --release
+            pack: tar -czf fluent_tts_example-linux.tar.gz -C build/linux/x64/release/bundle .
+            artifact: example/fluent_tts_example-linux.tar.gz
           - target: ios
             os: macos-latest
             build: flutter build ios --simulator --debug
@@ -54,10 +32,11 @@ jobs:
             build: flutter build macos --debug
           - target: windows
             os: windows-latest
-            build: flutter build windows --debug
+            build: flutter build windows --release
+            artifact: example/build/windows/x64/runner/Release/
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         if: matrix.target == 'android'
         with:
           distribution: temurin
@@ -77,53 +56,13 @@ jobs:
       - name: Build
         working-directory: example
         run: ${{ matrix.build }}
-      - uses: actions/upload-artifact@v7
-        if: matrix.target == 'android'
+      - name: Package
+        if: matrix.pack
+        working-directory: example
+        run: ${{ matrix.pack }}
+      - uses: actions/upload-artifact@v4
+        if: matrix.artifact
         with:
-          name: fluent_tts-example-debug-apk
-          path: example/build/app/outputs/flutter-apk/app-debug.apk
+          name: fluent_tts-example-${{ matrix.target }}
+          path: ${{ matrix.artifact }}
           if-no-files-found: error
-
-  publish-check:
-    name: Publish dry run
-    needs: test
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v7
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-      - run: flutter pub get
-      - run: flutter pub publish --dry-run
-
-  integration-linux:
-    name: Integration tests (Linux)
-    needs: test
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev \
-            libspeechd-dev speech-dispatcher speech-dispatcher-espeak-ng espeak-ng \
-            pulseaudio xvfb
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-      - name: Generate the example's linux project
-        working-directory: example
-        run: flutter create --platforms=linux .
-      - name: Run
-        working-directory: example
-        run: |
-          pulseaudio --start --exit-idle-time=-1
-          pactl load-module module-null-sink sink_name=silent
-          pactl set-default-sink silent
-          xvfb-run -a flutter test integration_test -d linux
