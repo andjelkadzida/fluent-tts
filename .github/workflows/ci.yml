@@ -1,0 +1,98 @@
+# Builds the plugin for every platform it claims to support and runs the Dart
+# tests. A green run here is the minimum bar before publishing a release.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: Analyze and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: test
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: android
+            os: ubuntu-latest
+            build: flutter build apk --debug
+          - target: web
+            os: ubuntu-latest
+            build: flutter build web
+          - target: linux
+            os: ubuntu-latest
+            build: flutter build linux --debug
+          - target: ios
+            os: macos-latest
+            build: flutter build ios --simulator --debug
+          - target: macos
+            os: macos-latest
+            build: flutter build macos --debug
+          - target: windows
+            os: windows-latest
+            build: flutter build windows --debug
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        if: matrix.target == 'android'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Linux build dependencies
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libspeechd-dev
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      # The example ships without generated platform folders.
+      - name: Generate the example's ${{ matrix.target }} project
+        working-directory: example
+        run: flutter create --platforms=${{ matrix.target }} .
+      - name: Build
+        working-directory: example
+        run: ${{ matrix.build }}
+
+  # Speaks for real on Linux with a silent audio device. The other platforms
+  # need a device or simulator with voices installed; run those by hand:
+  #   cd example && flutter test integration_test -d <device>
+  integration-linux:
+    name: Integration tests (Linux)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev \
+            libspeechd-dev speech-dispatcher speech-dispatcher-espeak-ng espeak-ng \
+            pulseaudio xvfb
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Generate the example's linux project
+        working-directory: example
+        run: flutter create --platforms=linux .
+      - name: Run
+        working-directory: example
+        run: |
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=silent
+          pactl set-default-sink silent
+          xvfb-run -a flutter test integration_test -d linux
