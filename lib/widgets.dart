@@ -4,7 +4,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'fluent_tts.dart';
 import 'src/missing_voice_texts.dart';
@@ -43,6 +43,10 @@ enum MissingVoiceChoice {
 ///   takes the user to where voices are installed.
 ///
 /// It must be below `MaterialApp` (or any `Navigator` and `Localizations`).
+///
+/// The dialog is built with `package:material_ui`, so the `MaterialApp`
+/// above it has to come from `package:material_ui/material_ui.dart`, not
+/// from the deprecated `package:flutter/material.dart`.
 class FluentTtsScope extends StatefulWidget {
   const FluentTtsScope({
     super.key,

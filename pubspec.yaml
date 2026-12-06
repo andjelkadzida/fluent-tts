@@ -3,7 +3,7 @@ description: >-
   Text-to-speech that works without setup on iOS, macOS, Android, web,
   Windows and Linux: speaks in the app's language, uses a related voice when
   the exact one is missing, and helps the user install one. No CocoaPods.
-version: 0.10.0
+version: 0.11.0
 # Before publishing, point these at your repository:
 repository: https://github.com/andjelkadzida/fluent-tts
 issue_tracker: https://github.com/andjelkadzida/fluent-tts/issues
@@ -14,14 +14,15 @@ topics:
   - accessibility
 
 environment:
-  sdk: ^3.11.0
-  flutter: ">=3.41.0"
+  sdk: ^3.13.0
+  flutter: ">=3.47.0"
 
 dependencies:
   flutter:
     sdk: flutter
   flutter_web_plugins:
     sdk: flutter
+  material_ui: ^1.12.0
   web: ^1.1.0
 
 dev_dependencies:

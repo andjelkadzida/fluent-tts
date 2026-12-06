@@ -6,7 +6,7 @@ The complete guide. For a short overview, see the [README](../README.md).
 
 | | Minimum |
 |---|---|
-| Flutter | 3.41 (Swift Package Manager is on by default from 3.44) |
+| Flutter | 3.47, with `package:material_ui` for the widgets |
 | iOS | 13.0 |
 | macOS | 10.15 |
 | Android | API 24 (word events and precise resume need API 26) |
@@ -14,7 +14,8 @@ The complete guide. For a short overview, see the [README](../README.md).
 | Windows | Windows 10 or later (uses the built-in SAPI voices) |
 | Linux | Speech Dispatcher (see below) |
 
-On Flutter 3.41–3.43, turn Swift Package Manager on once:
+Swift Package Manager is on by default. If it was switched off, turn it back
+on:
 
 ```sh
 flutter config --enable-swift-package-manager
