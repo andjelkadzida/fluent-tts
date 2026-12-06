@@ -5,8 +5,8 @@ description: >-
   the exact one is missing, and helps the user install one. No CocoaPods.
 version: 0.10.0
 # Before publishing, point these at your repository:
-# repository: https://github.com/<you>/fluent_tts
-# issue_tracker: https://github.com/<you>/fluent_tts/issues
+repository: https://github.com/andjelkadzida/fluent-tts
+issue_tracker: https://github.com/andjelkadzida/fluent-tts/issues
 topics:
   - tts
   - text-to-speech
