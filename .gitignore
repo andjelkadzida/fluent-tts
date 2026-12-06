@@ -1,9 +1,66 @@
+# See https://www.dartlang.org/guides/libraries/private-files
+
+# Files and directories created by pub
 .dart_tool/
 .packages
 build/
+# A package does not commit its lock file; apps that use it resolve their own.
 pubspec.lock
+
+# Directory created by dartdoc
+doc/api/
+
+# dotenv environment variables file
+.env*
+
+# Generated JavaScript (this package has no JavaScript sources of its own)
+*.dart.js
+*.info.json
+*.js
+*.js_
+*.js.deps
+*.js.map
+
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Test coverage
+coverage/
+
+# macOS
+.DS_Store
+
+# Editors. The one VS Code file that is kept stops it flagging the Cyrillic
+# text in this package.
+.idea/
+*.iml
+.vscode/*
+!.vscode/settings.json
+
+# Swift Package Manager (darwin/)
 .build/
 .swiftpm/
+
+# Xcode
+xcuserdata/
+DerivedData/
+*.xcuserstate
+
+# Android and Gradle
 .gradle/
-*.iml
-.idea/
+local.properties
+.cxx/
+captures/
+*.jks
+*.keystore
+key.properties
+
+# Files Flutter generates inside the example's platform folders
+**/Flutter/ephemeral/
+**/flutter/ephemeral/
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/flutter_export_environment.sh
+**/ios/Pods/
+**/ios/.symlinks/
+**/macos/Pods/
+**/macos/.symlinks/
