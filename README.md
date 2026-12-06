@@ -316,27 +316,10 @@ try {
   await showMissingVoiceDialog(context, error);
 }
 ```
-
-### Coming from flutter_tts
-
-Change the import and keep your code while you move over:
-
-```dart
-// import 'package:flutter_tts/flutter_tts.dart';
-import 'package:fluent_tts/flutter_tts_compat.dart';
-
-final flutterTts = FlutterTts();
-await flutterTts.setLanguage('en-US');
-await flutterTts.setSpeechRate(0.5);
-await flutterTts.speak('Hello World');
-```
-
-It covers the commonly used calls, not every method.
-
 ## Status
 
-This is a new package. The Dart tests pass and it has been run on macOS.
-The iOS, Android, Web, Windows and Linux code has not yet been run on those
+This is a new package. The Dart tests pass and it has been run on macOS, iOS and Android.
+The Web, Windows and Linux code has not yet been run on those
 platforms by the author; please report what you find.
 
 ## Getting Started
