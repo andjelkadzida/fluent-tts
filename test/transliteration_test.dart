@@ -44,10 +44,12 @@ void main() {
     });
 
     test('is not fooled by ellipses and decimals', () {
-      expect(
-        sentenceStarts('Wait... what? 3.14 is pi.\nNew line'),
-        [0, 8, 14, 26],
-      );
+      expect(sentenceStarts('Wait... what? 3.14 is pi.\nNew line'), [
+        0,
+        8,
+        14,
+        26,
+      ]);
     });
   });
 }

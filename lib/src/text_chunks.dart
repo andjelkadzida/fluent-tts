@@ -89,7 +89,9 @@ List<int> sentenceStarts(String text) {
     while (next < text.length && _isSpace(text, next)) {
       next++;
     }
-    if (next < text.length && next > starts.last && !_isSentenceEnd(text, next)) {
+    if (next < text.length &&
+        next > starts.last &&
+        !_isSentenceEnd(text, next)) {
       starts.add(next);
     }
   }

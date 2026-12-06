@@ -551,10 +551,7 @@ class _LabelledSlider extends StatelessWidget {
             onChangeEnd: onChangeEnd,
           ),
         ),
-        SizedBox(
-          width: 48,
-          child: Text(valueLabel, textAlign: TextAlign.end),
-        ),
+        SizedBox(width: 48, child: Text(valueLabel, textAlign: TextAlign.end)),
       ],
     );
   }

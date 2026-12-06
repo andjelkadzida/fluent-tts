@@ -247,7 +247,6 @@ class FluentTts {
   /// Languages the settings have already been opened for.
   final Set<String> _settingsOpenedFor = <String>{};
 
-
   // Ids must stay unique across hot restarts: the native engine outlives the
   // Dart isolate and may still report on utterances of the previous run.
   static final String _session = DateTime.now().microsecondsSinceEpoch
@@ -377,8 +376,8 @@ class FluentTts {
   ///
   /// On Android, which has no native pause, speech resumes from the last
   /// word boundary the engine reported, or from an estimate for engines that
-  /// report none. On Linux and in some browsers, where the engine decides,
-  /// speech may resume from the start of the sentence.
+  /// report none. On Linux speech resumes from the start of the sentence it
+  /// stopped in, and in some browsers, where the engine decides, it may too.
   Future<bool> pause() async {
     final utterance = _active;
     if (utterance == null || _paused) return false;
@@ -694,13 +693,7 @@ class FluentTts {
     String? path,
     Duration? silence,
   ) {
-    return Utterance._(
-      '$_session-${_nextId++}',
-      text,
-      options,
-      path,
-      silence,
-    );
+    return Utterance._('$_session-${_nextId++}', text, options, path, silence);
   }
 
   Utterance _submit(Utterance utterance, QueueMode mode) {
@@ -1018,8 +1011,8 @@ class FluentTts {
     if (!identical(_active, utterance)) return;
     _release();
     final event = SpeechFailed(utterance.id, error);
-    utterance._end(event, error: error);
     _events.add(event);
+    utterance._end(event, error: error);
     _pump();
   }
 
@@ -1035,8 +1028,10 @@ class FluentTts {
     final SpeechEvent event = outcome == SpeechOutcome.completed
         ? SpeechCompleted(utterance.id)
         : SpeechCancelled(utterance.id);
-    utterance._end(event, outcome: outcome);
+    // Queued on [events] before `done` completes, so that code awaiting
+    // `done` runs after every listener has seen the last event.
     _events.add(event);
+    utterance._end(event, outcome: outcome);
   }
 
   /// Cancels the active and waiting utterances without touching the

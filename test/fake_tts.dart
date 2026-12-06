@@ -75,7 +75,8 @@ class FakeTts extends TtsPlatform {
   }
 
   @override
-  Future<String?> defaultVoiceId({String? language}) async => systemDefaultVoice;
+  Future<String?> defaultVoiceId({String? language}) async =>
+      systemDefaultVoice;
 
   @override
   Future<String?> defaultOutputDirectory() async => outputDirectory;
