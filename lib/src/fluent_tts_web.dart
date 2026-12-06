@@ -59,6 +59,11 @@ class FluentTtsWeb extends TtsPlatform {
     _speakChunk(synth, job);
   }
 
+  /// A deliberately slow estimate of speaking speed at rate 1.0, used to
+  /// guess the position in browsers that do not report words: it errs
+  /// towards repeating a few words after a pause rather than skipping some.
+  static const double _slowCharsPerSecond = 10;
+
   /// How many characters to hand the browser at once.
   ///
   /// Desktop Chrome silently cuts an utterance off after roughly fifteen
@@ -67,16 +72,27 @@ class FluentTtsWeb extends TtsPlatform {
   static int _chunkLimit(double rate) =>
       (160 * rate.clamp(0.1, 3.0)).round().clamp(80, 300).toInt();
 
-  /// Speaks the current piece of [job] and chains to the next one.
-  void _speakChunk(web.SpeechSynthesis synth, _Job job) {
+  /// Speaks the current piece of [job] and chains to the next one. After a
+  /// pause, [from] is where in that piece to continue.
+  void _speakChunk(web.SpeechSynthesis synth, _Job job, {int? from}) {
     final request = job.request;
     final id = request.id;
     final text = request.text;
     final options = request.options;
     final (chunkStart, chunkEnd) = job.chunks[job.index];
+    final pieceStart = from == null
+        ? chunkStart
+        : from.clamp(chunkStart, chunkEnd).toInt();
+
+    job.pieceStart = pieceStart;
+    job.word = null;
+    job.clock
+      ..stop()
+      ..reset();
+    final generation = ++job.generation;
 
     final utterance = web.SpeechSynthesisUtterance(
-      text.substring(chunkStart, chunkEnd),
+      text.substring(pieceStart, chunkEnd),
     );
     final voice = options.voice;
     if (voice != null) {
@@ -90,8 +106,9 @@ class FluentTtsWeb extends TtsPlatform {
     utterance.pitch = options.pitch.clamp(0.5, 2.0).toDouble();
     utterance.volume = options.volume.clamp(0.0, 1.0).toDouble();
 
-    // Events of a job that was stopped or replaced arrive late; drop them.
-    bool live() => identical(_job, job);
+    // Events of a job that was stopped or replaced, and of an utterance
+    // that was cut short by a pause, arrive late; drop them.
+    bool live() => identical(_job, job) && job.generation == generation;
 
     void send(PlatformEventType type, {int? start, int? end, String? message}) {
       _events.add(
@@ -100,18 +117,19 @@ class FluentTtsWeb extends TtsPlatform {
     }
 
     utterance.onstart = ((web.Event _) {
-      if (!live() || job.started) return;
+      if (!live()) return;
+      job.clock
+        ..reset()
+        ..start();
+      if (job.started) return;
       job.started = true;
       send(PlatformEventType.started);
     }).toJS;
-    utterance.onpause = ((web.Event _) {
-      if (live()) send(PlatformEventType.paused);
-    }).toJS;
-    utterance.onresume = ((web.Event _) {
-      if (live()) send(PlatformEventType.resumed);
-    }).toJS;
+    // The browser's own pause and resume are not used (see [pause]), so
+    // there is nothing to listen to for them.
     utterance.onend = ((web.Event _) {
       if (!live()) return;
+      job.clock.stop();
       job.index++;
       if (job.index < job.chunks.length) {
         _speakChunk(synth, job);
@@ -142,8 +160,10 @@ class FluentTtsWeb extends TtsPlatform {
       if (!live() || event.name != 'word') return;
       // Offsets are relative to this piece; report them for the whole text.
       // Not every browser reports the word length, so the end is found here.
-      final start = chunkStart + event.charIndex;
-      if (start < chunkStart || start >= chunkEnd) return;
+      final start = pieceStart + event.charIndex;
+      if (start < pieceStart || start >= chunkEnd) return;
+      job.word = start;
+      job.reportsWords = true;
       var end = start;
       while (end < chunkEnd && text[end].trim().isNotEmpty) {
         end++;
@@ -171,20 +191,61 @@ class FluentTtsWeb extends TtsPlatform {
     _synth.cancel();
   }
 
+  /// Pauses by stopping the browser and remembering the word it had
+  /// reached; [resume] speaks on from there.
+  ///
+  /// The browser's own pause is not used because it cannot be relied on:
+  /// Chrome on Android ends the utterance instead of pausing it, some
+  /// browsers pause without ever saying so, and desktop Chrome can fail to
+  /// resume after a long pause. Done this way, pausing behaves the same in
+  /// every browser.
   @override
   Future<bool> pause() async {
+    final job = _job;
+    if (job == null || job.resumeAt != null) return false;
     final synth = _synth;
-    if (!synth.speaking || synth.paused) return false;
-    synth.pause();
+    job.clock.stop();
+    job.resumeAt = _resumePoint(job);
+    job.generation++; // what the cut-off utterance still reports is unwanted
+    _live = null;
+    synth.cancel();
+    _events.add(PlatformEvent(PlatformEventType.paused, job.request.id));
     return true;
   }
 
   @override
   Future<bool> resume() async {
+    final job = _job;
+    final at = job?.resumeAt;
+    if (job == null || at == null) return false;
     final synth = _synth;
-    if (!synth.paused) return false;
-    synth.resume();
+    job.resumeAt = null;
+    _events.add(PlatformEvent(PlatformEventType.resumed, job.request.id));
+    _speakChunk(synth, job, from: at);
     return true;
+  }
+
+  /// Where in the text to continue [job] after a pause that happens now:
+  /// the start of the word being spoken.
+  int _resumePoint(_Job job) {
+    final word = job.word;
+    if (word != null) return word;
+    // A browser that reports words has not reported one for this piece yet.
+    if (job.reportsWords) return job.pieceStart;
+
+    // This browser does not say where it is. Estimate it from the clock, on
+    // the slow side, and go back to the start of that word.
+    final text = job.request.text;
+    final (_, chunkEnd) = job.chunks[job.index];
+    final rate = job.request.options.rate.clamp(0.1, 3.0);
+    final seconds = job.clock.elapsedMilliseconds / 1000;
+    final spoken = (seconds * _slowCharsPerSecond * rate).floor();
+    var at = job.pieceStart + spoken;
+    if (at > chunkEnd - 1) at = chunkEnd - 1;
+    while (at > job.pieceStart && text[at - 1].trim().isNotEmpty) {
+      at--;
+    }
+    return at < job.pieceStart ? job.pieceStart : at;
   }
 
   @override
@@ -256,4 +317,24 @@ class _Job {
   /// The piece being spoken.
   int index = 0;
   bool started = false;
+
+  /// Where in the text the utterance now in the browser begins: the start of
+  /// the piece, or later when it continues after a pause.
+  int pieceStart = 0;
+
+  /// Start of the last word the browser reported for that utterance.
+  int? word;
+
+  /// Whether this browser reports words at all.
+  bool reportsWords = false;
+
+  /// Runs while that utterance is audible, for browsers that report no words.
+  final Stopwatch clock = Stopwatch();
+
+  /// Where to continue from; set while paused.
+  int? resumeAt;
+
+  /// Counts the utterances handed to the browser for this job, so that
+  /// events of one that was cut short can be told apart and ignored.
+  int generation = 0;
 }
