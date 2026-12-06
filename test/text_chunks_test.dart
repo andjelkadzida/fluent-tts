@@ -11,8 +11,10 @@ void main() {
   });
 
   test('chunks are consecutive, within the limit, and cover the text', () {
-    final text = List.filled(40, 'One sentence here. And, well, another one!')
-        .join(' ');
+    final text = List.filled(
+      40,
+      'One sentence here. And, well, another one!',
+    ).join(' ');
     final chunks = splitForSpeech(text, 100);
     expect(join(text, chunks), text);
     var expectedStart = 0;

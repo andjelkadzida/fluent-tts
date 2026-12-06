@@ -31,26 +31,29 @@ void main() {
       expect(identical(FluentTts.instance, tts), isTrue);
     });
 
-    test('speak reports events and completes when the platform is done', () async {
-      final utterance = tts.speak('Hello world');
-      final seen = <SpeechEvent>[];
-      utterance.events.listen(seen.add);
+    test(
+      'speak reports events and completes when the platform is done',
+      () async {
+        final utterance = tts.speak('Hello world');
+        final seen = <SpeechEvent>[];
+        utterance.events.listen(seen.add);
 
-      expect(fake.requests.single.text, 'Hello world');
-      expect(fake.requests.single.id, startsWith(utterance.id));
-      expect(tts.isBusy, isTrue);
+        expect(fake.requests.single.text, 'Hello world');
+        expect(fake.requests.single.id, startsWith(utterance.id));
+        expect(tts.isBusy, isTrue);
 
-      fake.emit(PlatformEventType.started, pid(utterance));
-      fake.emit(PlatformEventType.word, pid(utterance), start: 6, end: 11);
-      fake.emit(PlatformEventType.completed, pid(utterance));
+        fake.emit(PlatformEventType.started, pid(utterance));
+        fake.emit(PlatformEventType.word, pid(utterance), start: 6, end: 11);
+        fake.emit(PlatformEventType.completed, pid(utterance));
 
-      expect(await utterance.done, SpeechOutcome.completed);
-      await pumpEventQueue();
-      expect(seen[0], isA<SpeechStarted>());
-      expect((seen[1] as SpeechWord).word, 'world');
-      expect(seen[2], isA<SpeechCompleted>());
-      expect(tts.isBusy, isFalse);
-    });
+        expect(await utterance.done, SpeechOutcome.completed);
+        await pumpEventQueue();
+        expect(seen[0], isA<SpeechStarted>());
+        expect((seen[1] as SpeechWord).word, 'world');
+        expect(seen[2], isA<SpeechCompleted>());
+        expect(tts.isBusy, isFalse);
+      },
+    );
 
     test('the platform gets one utterance at a time, in order', () async {
       final first = tts.speak('one');
@@ -69,6 +72,28 @@ void main() {
       expect(tts.pendingCount, 0);
     });
 
+    test(
+      'events has delivered the last event by the time done completes',
+      () async {
+        final ended = <String>[];
+        tts.events.listen((event) {
+          if (event is SpeechCompleted || event is SpeechFailed) {
+            ended.add(event.utteranceId);
+          }
+        });
+        final completed = tts.speak('one');
+        final failed = tts.speak('two', mode: QueueMode.add);
+
+        fake.emit(PlatformEventType.completed, pid(completed));
+        expect(await completed.done, SpeechOutcome.completed);
+        expect(ended, [completed.id]);
+
+        fake.emit(PlatformEventType.failed, pid(failed));
+        await expectLater(failed.done, throwsA(isA<TtsException>()));
+        expect(ended, [completed.id, failed.id]);
+      },
+    );
+
     test('flush cancels the active and waiting utterances', () async {
       final first = tts.speak('one');
       final second = tts.speak('two', mode: QueueMode.add);
@@ -77,7 +102,10 @@ void main() {
       final third = tts.speak('three');
       expect(await first.done, SpeechOutcome.cancelled);
       expect(await second.done, SpeechOutcome.cancelled);
-      expect(fake.log, containsAllInOrder(['speak:one', 'stop', 'speak:three']));
+      expect(
+        fake.log,
+        containsAllInOrder(['speak:one', 'stop', 'speak:three']),
+      );
       expect(fake.log, isNot(contains('speak:two')));
 
       // A late platform report about a dropped utterance changes nothing.
@@ -102,7 +130,9 @@ void main() {
 
       await expectLater(
         first.done,
-        throwsA(isA<TtsException>().having((e) => e.message, 'message', 'boom')),
+        throwsA(
+          isA<TtsException>().having((e) => e.message, 'message', 'boom'),
+        ),
       );
       expect(fake.requests.last.text, 'two');
       expect(second.isFinished, isFalse);
@@ -114,22 +144,29 @@ void main() {
       await expectLater(
         utterance.done,
         throwsA(
-          isA<TtsException>().having((e) => e.code, 'code', 'engine_unavailable'),
+          isA<TtsException>().having(
+            (e) => e.code,
+            'code',
+            'engine_unavailable',
+          ),
         ),
       );
       expect(tts.isBusy, isFalse);
     });
 
-    test('empty text completes in its turn without reaching the platform', () async {
-      final first = tts.speak('one');
-      final blank = tts.speak('   ', mode: QueueMode.add);
-      await pumpEventQueue();
-      expect(blank.isFinished, isFalse);
+    test(
+      'empty text completes in its turn without reaching the platform',
+      () async {
+        final first = tts.speak('one');
+        final blank = tts.speak('   ', mode: QueueMode.add);
+        await pumpEventQueue();
+        expect(blank.isFinished, isFalse);
 
-      fake.emit(PlatformEventType.completed, pid(first));
-      expect(await blank.done, SpeechOutcome.completed);
-      expect(fake.requests, hasLength(1));
-    });
+        fake.emit(PlatformEventType.completed, pid(first));
+        expect(await blank.done, SpeechOutcome.completed);
+        expect(fake.requests, hasLength(1));
+      },
+    );
 
     test('pause state follows what the platform reports', () async {
       expect(await tts.pause(), isFalse); // nothing to pause
@@ -168,19 +205,27 @@ void main() {
       expect(file.filePath, '/tmp/two.wav');
     });
 
-    test('voices are sorted, filtered and read from the platform once', () async {
-      fake.installed = const [
-        Voice(id: 'a', name: 'Alice', locale: 'en-US'),
-        Voice(id: 'c', name: 'Chloé', locale: 'fr-FR'),
-        Voice(id: 'b', name: 'Bea', locale: 'en-US', quality: VoiceQuality.premium),
-      ];
-      expect((await tts.voices(language: 'en')).map((v) => v.id), ['b', 'a']);
-      expect(await tts.languages(), ['en-US', 'fr-FR']);
-      expect(fake.log.where((c) => c == 'voices'), hasLength(1));
+    test(
+      'voices are sorted, filtered and read from the platform once',
+      () async {
+        fake.installed = const [
+          Voice(id: 'a', name: 'Alice', locale: 'en-US'),
+          Voice(id: 'c', name: 'Chloé', locale: 'fr-FR'),
+          Voice(
+            id: 'b',
+            name: 'Bea',
+            locale: 'en-US',
+            quality: VoiceQuality.premium,
+          ),
+        ];
+        expect((await tts.voices(language: 'en')).map((v) => v.id), ['b', 'a']);
+        expect(await tts.languages(), ['en-US', 'fr-FR']);
+        expect(fake.log.where((c) => c == 'voices'), hasLength(1));
 
-      await tts.voices(refresh: true);
-      expect(fake.log.where((c) => c == 'voices'), hasLength(2));
-    });
+        await tts.voices(refresh: true);
+        expect(fake.log.where((c) => c == 'voices'), hasLength(2));
+      },
+    );
 
     test('the platform learns the audio defaults on first use', () {
       expect(fake.config, isNull);
@@ -189,27 +234,33 @@ void main() {
       expect(fake.config!.otherAudio, OtherAudio.duck);
     });
 
-    test('an explicit iOS audio session is passed on, and can be undone', () async {
-      await tts.configureAudio(
-        navigationGuidance: true,
-        iosSession: const IosAudioSession(
-          category: IosAudioCategory.playAndRecord,
-          options: {IosAudioOption.allowBluetooth, IosAudioOption.defaultToSpeaker},
-          mode: IosAudioMode.voiceChat,
-        ),
-      );
-      final sent = fake.config!.toMap();
-      expect(sent['navigationGuidance'], isTrue);
-      expect(sent['iosSession'], {
-        'category': 'playAndRecord',
-        'options': ['allowBluetooth', 'defaultToSpeaker'],
-        'mode': 'voiceChat',
-      });
+    test(
+      'an explicit iOS audio session is passed on, and can be undone',
+      () async {
+        await tts.configureAudio(
+          navigationGuidance: true,
+          iosSession: const IosAudioSession(
+            category: IosAudioCategory.playAndRecord,
+            options: {
+              IosAudioOption.allowBluetooth,
+              IosAudioOption.defaultToSpeaker,
+            },
+            mode: IosAudioMode.voiceChat,
+          ),
+        );
+        final sent = fake.config!.toMap();
+        expect(sent['navigationGuidance'], isTrue);
+        expect(sent['iosSession'], {
+          'category': 'playAndRecord',
+          'options': ['allowBluetooth', 'defaultToSpeaker'],
+          'mode': 'voiceChat',
+        });
 
-      await tts.configureAudio(iosSession: IosAudioSession.automatic);
-      expect(fake.config!.toMap()['iosSession'], isNull);
-      expect(tts.audioConfig.navigationGuidance, isTrue); // untouched
-    });
+        await tts.configureAudio(iosSession: IosAudioSession.automatic);
+        expect(fake.config!.toMap()['iosSession'], isNull);
+        expect(tts.audioConfig.navigationGuidance, isTrue); // untouched
+      },
+    );
 
     test('a refused setting is not kept', () async {
       await tts.configureAudio(otherAudio: OtherAudio.mix);
@@ -328,7 +379,11 @@ void main() {
       await expectLater(
         MethodChannelTts().stop(),
         throwsA(
-          isA<TtsException>().having((e) => e.code, 'code', 'engine_unavailable'),
+          isA<TtsException>().having(
+            (e) => e.code,
+            'code',
+            'engine_unavailable',
+          ),
         ),
       );
     });

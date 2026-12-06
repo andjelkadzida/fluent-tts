@@ -259,8 +259,7 @@ class IosAudioSession {
 
   /// Hands the session back to fluent_tts: pass this to undo an earlier
   /// explicit session.
-  static const IosAudioSession automatic =
-      IosAudioSession._managedByPlugin();
+  static const IosAudioSession automatic = IosAudioSession._managedByPlugin();
 
   final IosAudioCategory category;
   final Set<IosAudioOption> options;

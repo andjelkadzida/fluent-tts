@@ -97,7 +97,8 @@ class _FluentTtsScopeState extends State<FluentTtsScope> {
 
   void _syncLanguage() {
     final language =
-        widget.language ?? Localizations.maybeLocaleOf(context)?.toLanguageTag();
+        widget.language ??
+        Localizations.maybeLocaleOf(context)?.toLanguageTag();
     if (language != null) FluentTts().language = language;
   }
 
@@ -145,9 +146,12 @@ Future<MissingVoiceChoice> showMissingVoiceDialog(
 }) async {
   final tts = FluentTts();
   final words =
-      texts ?? MissingVoiceTexts.forLocale(Localizations.maybeLocaleOf(context));
+      texts ??
+      MissingVoiceTexts.forLocale(Localizations.maybeLocaleOf(context));
   final canOpen = tts.canOpenVoiceSettings;
-  final related = error.relatedVoices.isEmpty ? null : error.relatedVoices.first;
+  final related = error.relatedVoices.isEmpty
+      ? null
+      : error.relatedVoices.first;
 
   final language = words.languageLabel(error.language);
   var message = (error.downloadable ? words.notDownloaded : words.noVoice)

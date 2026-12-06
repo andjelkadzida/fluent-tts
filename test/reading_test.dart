@@ -24,19 +24,22 @@ void main() {
   group('reading controls', () {
     const text = 'One. Two. Three.'; // sentences start at 0, 5 and 10
 
-    test('startAt skips the beginning but keeps offsets on the whole text', () async {
-      final utterance = tts.speak('Hello world', startAt: 6);
-      final words = <SpeechWord>[];
-      utterance.words.listen(words.add);
-      expect(fake.requests.single.text, 'world');
+    test(
+      'startAt skips the beginning but keeps offsets on the whole text',
+      () async {
+        final utterance = tts.speak('Hello world', startAt: 6);
+        final words = <SpeechWord>[];
+        utterance.words.listen(words.add);
+        expect(fake.requests.single.text, 'world');
 
-      fake.emit(PlatformEventType.word, pid(utterance), start: 0, end: 5);
-      await pumpEventQueue();
-      expect(words.single.start, 6);
-      expect(words.single.end, 11);
-      expect(words.single.word, 'world');
-      expect(tts.position, 6);
-    });
+        fake.emit(PlatformEventType.word, pid(utterance), start: 0, end: 5);
+        await pumpEventQueue();
+        expect(words.single.start, 6);
+        expect(words.single.end, 11);
+        expect(words.single.word, 'world');
+        expect(tts.position, 6);
+      },
+    );
 
     test('seek restarts from the offset as a new segment', () async {
       final utterance = tts.speak(text);
@@ -136,7 +139,9 @@ void main() {
       final render = tts.synthesizeToFile('Hello', 'clip.wav');
       await expectLater(
         render.done,
-        throwsA(isA<TtsException>().having((e) => e.code, 'code', 'unsupported')),
+        throwsA(
+          isA<TtsException>().having((e) => e.code, 'code', 'unsupported'),
+        ),
       );
     });
   });
@@ -193,16 +198,19 @@ void main() {
       fail('expected the utterance to fail for lack of a voice');
     }
 
-    test('an installed voice for the language is left to the platform', () async {
-      fake.installed = const [english, serbian, croatian];
-      final utterance = tts.speak('Добар дан', options: inSerbian);
-      await pumpEventQueue();
+    test(
+      'an installed voice for the language is left to the platform',
+      () async {
+        fake.installed = const [english, serbian, croatian];
+        final utterance = tts.speak('Добар дан', options: inSerbian);
+        await pumpEventQueue();
 
-      expect(fake.requests.single.text, 'Добар дан');
-      expect(fake.requests.single.options.voice, isNull);
-      expect(utterance.substituteVoice, isNull);
-      expect(utterance.transliterated, isFalse);
-    });
+        expect(fake.requests.single.text, 'Добар дан');
+        expect(fake.requests.single.options.voice, isNull);
+        expect(utterance.substituteVoice, isNull);
+        expect(utterance.transliterated, isFalse);
+      },
+    );
 
     test('a related voice reads it, with the script converted', () async {
       fake.installed = const [english, croatian];
@@ -313,24 +321,27 @@ void main() {
       expect(fake.log, contains('openVoiceSettings'));
     });
 
-    test('opening the settings automatically is opt-in, and happens once', () async {
-      fake.installed = const [english];
-      tts.openSettingsWhenVoiceMissing = true;
-      const inFrench = SpeechOptions(language: 'fr-FR');
+    test(
+      'opening the settings automatically is opt-in, and happens once',
+      () async {
+        fake.installed = const [english];
+        tts.openSettingsWhenVoiceMissing = true;
+        const inFrench = SpeechOptions(language: 'fr-FR');
 
-      final error = await failure(tts.speak('Bonjour', options: inFrench));
-      expect(error.settingsOpened, isTrue);
+        final error = await failure(tts.speak('Bonjour', options: inFrench));
+        expect(error.settingsOpened, isTrue);
 
-      // A second utterance in the same language does not open them again.
-      final again = await failure(tts.speak('Salut', options: inFrench));
-      expect(again.settingsOpened, isFalse);
-      expect(fake.log.where((c) => c == 'openVoiceSettings'), hasLength(1));
+        // A second utterance in the same language does not open them again.
+        final again = await failure(tts.speak('Salut', options: inFrench));
+        expect(again.settingsOpened, isFalse);
+        expect(fake.log.where((c) => c == 'openVoiceSettings'), hasLength(1));
 
-      // After the voice list was re-read, the offer is made afresh.
-      await tts.voices(refresh: true);
-      await failure(tts.speak('Bonjour', options: inFrench));
-      expect(fake.log.where((c) => c == 'openVoiceSettings'), hasLength(2));
-    });
+        // After the voice list was re-read, the offer is made afresh.
+        await tts.voices(refresh: true);
+        await failure(tts.speak('Bonjour', options: inFrench));
+        expect(fake.log.where((c) => c == 'openVoiceSettings'), hasLength(2));
+      },
+    );
 
     test('a voice that still has to be downloaded cannot speak', () async {
       const notDownloaded = Voice(
@@ -390,11 +401,14 @@ void main() {
       expect(fake.log, isNot(contains('voices')));
     });
 
-    test('an empty voice list is not trusted: the platform gets to try', () async {
-      tts.speak('Dobar dan', options: inSerbian);
-      await pumpEventQueue();
-      expect(fake.requests.single.text, 'Dobar dan');
-    });
+    test(
+      'an empty voice list is not trusted: the platform gets to try',
+      () async {
+        tts.speak('Dobar dan', options: inSerbian);
+        await pumpEventQueue();
+        expect(fake.requests.single.text, 'Dobar dan');
+      },
+    );
 
     test('isLanguageAvailable ignores the region', () async {
       fake.installed = const [croatian];
