@@ -1,3 +1,16 @@
+## 0.11.0
+
+- **Changed:** the widgets (`FluentTtsScope`, `MissingVoicePrompt`,
+  `showMissingVoiceDialog`) are built with `package:material_ui`, which
+  replaces the deprecated `package:flutter/material.dart`. The app's
+  `MaterialApp` has to come from `package:material_ui/material_ui.dart` too;
+  under a `MaterialApp` from `package:flutter/material.dart` the dialog fails
+  with "No MaterialLocalizations found". To migrate an app, run
+  `flutter pub add material_ui` and
+  `dart fix --apply --code=migrate_design_widgets`.
+- **Changed:** requires Flutter 3.47 and Dart 3.13, the minimum for
+  `material_ui`.
+
 ## 0.10.0
 
 - `configureAudio(backgroundPlayback: true)` keeps reading when the app is in

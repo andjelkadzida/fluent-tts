@@ -54,9 +54,16 @@ Wrap your app once:
 ```dart
 import 'package:fluent_tts/fluent_tts.dart';
 import 'package:fluent_tts/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 
 MaterialApp(home: FluentTtsScope(child: HomePage()));
 ```
+
+`MaterialApp` has to come from `package:material_ui`, which replaces the
+deprecated `package:flutter/material.dart`. An app that still imports the
+old library migrates with `flutter pub add material_ui` and
+`dart fix --apply --code=migrate_design_widgets`. Requires Flutter 3.47 or
+later.
 
 Speak, from anywhere:
 
@@ -139,8 +146,8 @@ write: speech is audible with the silent switch on, other apps' audio is
 lowered while speaking and restored afterwards, and a phone call pauses
 speech until it is over.
 
-**Requires Swift Package Manager**, which is on by default from Flutter
-3.44. On Flutter 3.41 to 3.43 turn it on once:
+**Requires Swift Package Manager**, which Flutter has on by default. If it
+was switched off, turn it back on:
 
 ```sh
 flutter config --enable-swift-package-manager
