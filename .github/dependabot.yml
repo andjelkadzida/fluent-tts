@@ -1,0 +1,21 @@
+version: 2
+updates:
+  # Dart and Flutter packages: the plugin and its example app
+  - package-ecosystem: "pub"
+    directories:
+      - "/"
+      - "/example"
+    schedule:
+      interval: "weekly"
+    groups:
+      pub:
+        patterns: ["*"]
+
+  # Actions used in the workflows (checkout, flutter-action, codeql-action…)
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions:
+        patterns: ["*"]
