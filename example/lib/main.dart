@@ -30,6 +30,13 @@ enum Sample {
         'Brzina, jačina zvuka i pauza treba da rade kako treba. '
         'Čaša, šuma, žaba, đak i ćup.',
   ),
+  serbianCyrillic(
+    'Српски',
+    'sr-RS',
+    'Добар дан! Ово је провера српског гласа. '
+        'Брзина, јачина звука и пауза треба да раде како треба. '
+        'Чаша, шума, жаба, ђак и ћуп.',
+  ),
   macedonian(
     'Македонски',
     'mk-MK',
@@ -41,12 +48,6 @@ enum Sample {
     'de-DE',
     'Guten Tag! Dies ist ein Test der deutschen Stimme. '
         'Geschwindigkeit, Lautstärke und Pause sollten wie erwartet funktionieren.',
-  ),
-  russian(
-    'Русский',
-    'ru-RU',
-    'Добрый день! Это тест русского голоса. '
-        'Скорость, громкость и пауза должны работать как ожидалось.',
   ),
   italian(
     'Italiano',
