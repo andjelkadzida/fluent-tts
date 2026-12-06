@@ -59,18 +59,24 @@ void main() {
 
   group('dialog texts', () {
     test('are picked by language and script', () {
-      MissingVoiceTexts of(String language, {String? script, String? country}) =>
-          MissingVoiceTexts.forLocale(
-            Locale.fromSubtags(
-              languageCode: language,
-              scriptCode: script,
-              countryCode: country,
-            ),
-          );
+      MissingVoiceTexts of(
+        String language, {
+        String? script,
+        String? country,
+      }) => MissingVoiceTexts.forLocale(
+        Locale.fromSubtags(
+          languageCode: language,
+          scriptCode: script,
+          countryCode: country,
+        ),
+      );
 
       expect(of('en').title, 'Voice not installed');
       expect(of('fr'), same(MissingVoiceTexts.english));
-      expect(MissingVoiceTexts.forLocale(null), same(MissingVoiceTexts.english));
+      expect(
+        MissingVoiceTexts.forLocale(null),
+        same(MissingVoiceTexts.english),
+      );
 
       expect(of('sr').title, 'Глас није инсталиран');
       expect(of('sr', script: 'Latn').title, 'Glas nije instaliran');
@@ -85,7 +91,10 @@ void main() {
       const sr = MissingVoiceTexts.serbianCyrillic;
       expect(sr.languageLabel('hr-HR'), 'хрватски језик');
       expect(sr.languageLabel('fr-FR'), 'језик „fr-FR“');
-      expect(MissingVoiceTexts.serbianLatin.languageLabel('sr'), 'srpski jezik');
+      expect(
+        MissingVoiceTexts.serbianLatin.languageLabel('sr'),
+        'srpski jezik',
+      );
       expect(MissingVoiceTexts.english.languageLabel('sr-RS'), 'Serbian');
       expect(MissingVoiceTexts.english.languageLabel('fr-FR'), 'fr-FR');
     });

@@ -482,7 +482,9 @@ The plugin's own tests (`test/fluent_tts_test.dart`) contain a complete fake.
   `enhanced`). Narrator's "natural" voices are not available: Windows does
   not expose them to applications.
 - **Linux:** a voice chosen for one utterance stays selected until another
-  voice or language is requested. Pitch is approximate.
+  voice or language is requested. Pitch is approximate. Text is sent to
+  Speech Dispatcher one sentence at a time; pausing stops speech, and
+  resuming repeats the sentence it stopped in.
 - **Several Flutter engines** in one app (background isolates, add-to-app)
   take turns on Android and Apple platforms: an utterance from one engine
   waits for the other engine's utterance to finish.

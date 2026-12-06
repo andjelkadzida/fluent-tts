@@ -10,6 +10,13 @@
   `dart fix --apply --code=migrate_design_widgets`.
 - **Changed:** requires Flutter 3.47 and Dart 3.13, the minimum for
   `material_ui`.
+- **Fixed:** an utterance's `done` future completed before `events` had
+  delivered its final event, so a listener that stopped after `await done`
+  could miss it.
+- **Fixed (Linux):** pausing did not stop speech with espeak-ng, and after
+  such a pause every later utterance stayed silent. Pausing now stops speech
+  and resuming repeats the sentence it stopped in; text is sent to Speech
+  Dispatcher one sentence at a time.
 
 ## 0.10.0
 

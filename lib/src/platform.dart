@@ -18,13 +18,7 @@ enum PlatformEventType {
 /// One report from a platform about the utterance with [id].
 @immutable
 class PlatformEvent {
-  const PlatformEvent(
-    this.type,
-    this.id, {
-    this.start,
-    this.end,
-    this.message,
-  });
+  const PlatformEvent(this.type, this.id, {this.start, this.end, this.message});
 
   final PlatformEventType type;
   final String id;

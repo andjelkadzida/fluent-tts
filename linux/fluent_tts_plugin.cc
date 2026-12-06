@@ -14,6 +14,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <vector>
 
 #define FLUENT_TTS_PLUGIN(obj)                                     \
   (G_TYPE_CHECK_INSTANCE_CAST((obj), fluent_tts_plugin_get_type(), \
@@ -31,8 +32,13 @@ struct Job {
   double pitch = 1.0;
   double volume = 1.0;
   bool started = false;
-  // Speech Dispatcher id of this message; notifications carrying any other
-  // id belong to something that was already stopped.
+  // Byte offsets in `text` where its sentences start. Each sentence is sent
+  // as its own message, so that a pause can stop speech and resume can
+  // repeat the sentence it stopped in.
+  std::vector<size_t> sentences;
+  size_t sentence = 0;
+  // Speech Dispatcher id of the message being spoken; notifications carrying
+  // any other id belong to something that was already stopped.
   int message_id = -1;
 };
 
@@ -85,6 +91,28 @@ int Clamp100(double value) {
   if (value < -100.0) return -100;
   if (value > 100.0) return 100;
   return static_cast<int>(std::lround(value));
+}
+
+bool IsSpace(char c) { return c == ' ' || c == '\n' || c == '\t' || c == '\r'; }
+
+// Where the sentences of `text` start: after `.`, `!` or `?` followed by
+// whitespace, and after a line break. Never empty, so there is always one
+// message to send.
+std::vector<size_t> SentenceStarts(const std::string& text) {
+  std::vector<size_t> starts;
+  size_t i = 0;
+  while (i < text.size() && IsSpace(text[i])) ++i;
+  starts.push_back(i < text.size() ? i : 0);
+  for (; i < text.size(); ++i) {
+    const char c = text[i];
+    const bool end = c == '\n' || ((c == '.' || c == '!' || c == '?') &&
+                                   (i + 1 == text.size() || IsSpace(text[i + 1])));
+    if (!end) continue;
+    size_t next = i + 1;
+    while (next < text.size() && IsSpace(text[next])) ++next;
+    if (next < text.size() && next > starts.back()) starts.push_back(next);
+  }
+  return starts;
 }
 
 std::string StringArg(FlValue* args, const char* key) {
@@ -151,12 +179,27 @@ static void finish(FluentTtsPlugin* self, const char* type,
 static void stop(FluentTtsPlugin* self) {
   State* state = self->state;
   if (!state->current) return;
-  if (state->connection != nullptr) {
-    spd_cancel(state->connection);
-    // Lift a pause, or the next message would be held back too.
-    if (state->paused) spd_resume(state->connection);
-  }
+  // Its own cancel notification is stale from here on.
+  state->current->message_id = -1;
+  if (state->connection != nullptr) spd_cancel(state->connection);
   finish(self, "cancel");
+}
+
+// Sends the current sentence of the current utterance.
+static void say_sentence(FluentTtsPlugin* self) {
+  State* state = self->state;
+  Job& job = *state->current;
+  const size_t begin = job.sentences[job.sentence];
+  const size_t end = job.sentence + 1 < job.sentences.size()
+                         ? job.sentences[job.sentence + 1]
+                         : job.text.size();
+  const std::string piece = job.text.substr(begin, end - begin);
+  const int message_id = spd_say(state->connection, SPD_MESSAGE, piece.c_str());
+  if (message_id < 0) {
+    finish(self, "error", "Speech Dispatcher rejected the text.");
+    return;
+  }
+  job.message_id = message_id;
 }
 
 // Runs on the main loop for every Speech Dispatcher notification.
@@ -178,12 +221,14 @@ static gboolean handle_notice(gpointer data) {
       }
       break;
     case SPD_EVENT_END:
-      finish(self, "done");
+      if (++state->current->sentence < state->current->sentences.size()) {
+        say_sentence(self);
+      } else {
+        finish(self, "done");
+      }
       break;
     case SPD_EVENT_CANCEL:
-      // Pausing makes some output modules report a cancel; the message is
-      // continued by spd_resume, so it is not over yet.
-      if (!state->paused) finish(self, "cancel");
+      finish(self, "cancel");
       break;
     default:
       break;
@@ -254,14 +299,9 @@ static void speak(FluentTtsPlugin* self, std::unique_ptr<Job> job) {
   State* state = self->state;
   stop(self);
   state->current = std::move(job);
+  state->current->sentences = SentenceStarts(state->current->text);
   apply_settings(state, *state->current);
-  const int message_id =
-      spd_say(state->connection, SPD_MESSAGE, state->current->text.c_str());
-  if (message_id < 0) {
-    finish(self, "error", "Speech Dispatcher rejected the text.");
-    return;
-  }
-  state->current->message_id = message_id;
+  say_sentence(self);
 }
 
 static FlValue* list_voices(State* state) {
@@ -310,6 +350,7 @@ static void method_call_cb(FlMethodChannel* channel, FlMethodCall* method_call,
       args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP;
   g_autoptr(FlMethodResponse) response = nullptr;
   std::unique_ptr<Job> to_speak;
+  bool resume_speaking = false;
 
   if (strcmp(method, "speak") == 0) {
     auto job = std::make_unique<Job>();
@@ -337,8 +378,14 @@ static void method_call_cb(FlMethodChannel* channel, FlMethodCall* method_call,
     const bool ok =
         state->current && !state->paused && state->connection != nullptr;
     if (ok) {
+      // spd_pause only takes effect at an index mark the synthesizer has not
+      // passed yet. espeak-ng runs ahead of the audio, so a message often
+      // ends anyway, and the connection stays paused and holds back every
+      // later message. Stopping, and repeating the sentence on resume, does
+      // not depend on the output module.
       state->paused = true;
-      spd_pause(state->connection);
+      state->current->message_id = -1;
+      spd_cancel(state->connection);
       emit(self, "pause", state->current->id);
     }
     g_autoptr(FlValue) value = fl_value_new_bool(ok);
@@ -349,7 +396,7 @@ static void method_call_cb(FlMethodChannel* channel, FlMethodCall* method_call,
     if (ok) {
       state->paused = false;
       emit(self, "resume", state->current->id);
-      spd_resume(state->connection);
+      resume_speaking = true;
     }
     g_autoptr(FlValue) value = fl_value_new_bool(ok);
     response = success(value);
@@ -376,6 +423,7 @@ static void method_call_cb(FlMethodChannel* channel, FlMethodCall* method_call,
   // reply to the call that started it.
   fl_method_call_respond(method_call, response, nullptr);
   if (to_speak) speak(self, std::move(to_speak));
+  if (resume_speaking) say_sentence(self);
 }
 
 static FlMethodErrorResponse* listen_cb(FlEventChannel* channel, FlValue* args,
