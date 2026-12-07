@@ -5,7 +5,7 @@
   any app widget, including a `MaterialApp` from
   `package:flutter/material.dart`. `dialogBuilder` shows the app's own
   dialog instead.
-- Requires Flutter 3.47 and Dart 3.13.
+- **Changed:** requires Flutter 3.44 and Dart 3.12 (was 3.47 and 3.13).
 - `tts.defaults`: the options of every utterance that is given none. Speed
   is `1.0` unless changed.
 - `changeRate`, `changeVolume` and `changePitch` change the speech being
@@ -22,6 +22,8 @@
   or a related voice that would read it, instead of the voice selected in
   the device's settings. It now works on every platform.
 - Windows: `synthesizeToFile` writes a WAV file (full path required).
+- Android: speech that is stopped while the speech engine is still
+  starting no longer begins once the engine is up.
 - Android: the background-reading notification is labelled in Serbian,
   Croatian, Bosnian, German or Italian when that is the device's language.
 - `package:fluent_tts/flutter_tts_compat.dart` now has every `FlutterTts`

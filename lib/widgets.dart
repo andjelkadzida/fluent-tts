@@ -312,8 +312,10 @@ class _MissingVoicePromptState extends State<MissingVoicePrompt> {
 /// Builds the missing-voice dialog in the app's own style. Its buttons close
 /// it with `Navigator.of(context).pop(choice)`, where `choice` is a
 /// [MissingVoiceChoice]; see [showMissingVoiceDialog] for an example.
-typedef MissingVoiceDialogBuilder =
-    Widget Function(BuildContext context, MissingVoiceDialogContent content);
+typedef MissingVoiceDialogBuilder = Widget Function(
+  BuildContext context,
+  MissingVoiceDialogContent content,
+);
 
 /// The finished words of the missing-voice dialog, for a
 /// [MissingVoiceDialogBuilder].
@@ -394,8 +396,7 @@ class _VoiceDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark =
-        MediaQuery.maybePlatformBrightnessOf(context)?.name == 'dark';
+    final dark = MediaQuery.maybePlatformBrightnessOf(context)?.name == 'dark';
     final colors = dark ? _DialogColors.dark : _DialogColors.light;
     final related = content.relatedLabel;
 

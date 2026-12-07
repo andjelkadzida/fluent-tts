@@ -994,7 +994,12 @@ class FluentTts {
   /// Makes sure a voice exists for the language of [utterance], choosing a
   /// related one where that is allowed. Throws [VoiceUnavailableException].
   Future<void> _resolveVoice(Utterance utterance) async {
+    final segment = utterance._segment;
     final substitute = await _findSubstitute(utterance);
+    // While the voice list was being read the utterance may have been held
+    // back, sent again or given other options. This answer was worked out
+    // for what it was then; it must not be recorded against what it is now.
+    if (utterance._segment != segment) return;
     utterance._voiceResolved = true;
     utterance._substituteVoice = substitute;
     utterance._transliterated =

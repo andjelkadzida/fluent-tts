@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fluent_tts/fluent_tts.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -615,6 +617,32 @@ void main() {
       fake.systemDefaultVoice = 'en2';
       expect(await tts.defaultVoice(language: 'en'), second);
       expect(await tts.defaultVoice(language: 'fr'), isNull);
+    });
+
+    test('a voice lookup overtaken by new options is discarded', () async {
+      fake.installed = const [croatian, english];
+      fake.voicesGate = Completer<void>();
+
+      // Serbian has no voice here, so the lookup would settle on Croatian.
+      // Before it answers, the utterance is held and switched to English.
+      final utterance = tts.speak('Good day', options: inSerbian);
+      expect(await tts.pause(), isTrue);
+      expect(tts.changeOptions(const SpeechOptions(language: 'en-US')), isTrue);
+
+      // The answer for Serbian arrives now, too late to count.
+      fake.voicesGate!.complete();
+      await pumpEventQueue();
+      expect(fake.requests, isEmpty);
+      expect(utterance.substituteVoice, isNull);
+
+      // Resuming looks the voice up again, for English this time.
+      expect(await tts.resume(), isTrue);
+      await pumpEventQueue();
+      expect(fake.requests.single.text, 'Good day');
+      expect(fake.requests.single.options.language, 'en-US');
+      expect(fake.requests.single.options.voice, isNull);
+      expect(utterance.substituteVoice, isNull);
+      expect(utterance.transliterated, isFalse);
     });
 
     test('defaultVoice is the voice of the app language', () async {

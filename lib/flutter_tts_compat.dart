@@ -37,8 +37,12 @@ import 'fluent_tts.dart';
 typedef ErrorHandler = void Function(dynamic message);
 
 /// As in flutter_tts.
-typedef ProgressHandler =
-    void Function(String text, int start, int end, String word);
+typedef ProgressHandler = void Function(
+  String text,
+  int start,
+  int end,
+  String word,
+);
 
 /// As in flutter_tts: the platform a [SpeechRateValidRange] is for.
 enum TextToSpeechPlatform { android, ios }
@@ -287,24 +291,21 @@ class FlutterTts {
       IosTextToSpeechAudioMode.voiceChat: IosAudioMode.voiceChat,
       IosTextToSpeechAudioMode.voicePrompt: IosAudioMode.voicePrompt,
     };
-    const choices =
-        <IosTextToSpeechAudioCategoryOptions, IosAudioOption>{
-          IosTextToSpeechAudioCategoryOptions.mixWithOthers:
-              IosAudioOption.mixWithOthers,
-          IosTextToSpeechAudioCategoryOptions.duckOthers:
-              IosAudioOption.duckOthers,
-          IosTextToSpeechAudioCategoryOptions
-                  .interruptSpokenAudioAndMixWithOthers:
-              IosAudioOption.interruptSpokenAudioAndMixWithOthers,
-          IosTextToSpeechAudioCategoryOptions.allowBluetooth:
-              IosAudioOption.allowBluetooth,
-          IosTextToSpeechAudioCategoryOptions.allowBluetoothA2DP:
-              IosAudioOption.allowBluetoothA2DP,
-          IosTextToSpeechAudioCategoryOptions.allowAirPlay:
-              IosAudioOption.allowAirPlay,
-          IosTextToSpeechAudioCategoryOptions.defaultToSpeaker:
-              IosAudioOption.defaultToSpeaker,
-        };
+    const choices = <IosTextToSpeechAudioCategoryOptions, IosAudioOption>{
+      IosTextToSpeechAudioCategoryOptions.mixWithOthers:
+          IosAudioOption.mixWithOthers,
+      IosTextToSpeechAudioCategoryOptions.duckOthers: IosAudioOption.duckOthers,
+      IosTextToSpeechAudioCategoryOptions.interruptSpokenAudioAndMixWithOthers:
+          IosAudioOption.interruptSpokenAudioAndMixWithOthers,
+      IosTextToSpeechAudioCategoryOptions.allowBluetooth:
+          IosAudioOption.allowBluetooth,
+      IosTextToSpeechAudioCategoryOptions.allowBluetoothA2DP:
+          IosAudioOption.allowBluetoothA2DP,
+      IosTextToSpeechAudioCategoryOptions.allowAirPlay:
+          IosAudioOption.allowAirPlay,
+      IosTextToSpeechAudioCategoryOptions.defaultToSpeaker:
+          IosAudioOption.defaultToSpeaker,
+    };
     await _tts.configureAudio(
       iosSession: IosAudioSession(
         category: categories[category]!,
@@ -364,12 +365,12 @@ class FlutterTts {
       await _tts.languageStatus(language) == LanguageStatus.installed;
 
   /// [isLanguageInstalled] for each of [languages].
-  Future<dynamic> areLanguagesInstalled(List<String> languages) async =>
-      <String, bool>{
-        for (final language in languages)
-          language:
-              await _tts.languageStatus(language) == LanguageStatus.installed,
-      };
+  Future<dynamic> areLanguagesInstalled(
+    List<String> languages,
+  ) async => <String, bool>{
+    for (final language in languages)
+      language: await _tts.languageStatus(language) == LanguageStatus.installed,
+  };
 
   /// The longest text Android's engine takes in one piece, and null on the
   /// other platforms. fluent_tts splits longer texts by itself, so there is

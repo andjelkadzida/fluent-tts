@@ -153,6 +153,13 @@ internal class SpeechEngine private constructor(private val context: Context) {
     private val waitingRequests = ArrayList<SpeechRequest>()
 
     /**
+     * Requests accepted while TextToSpeech was still starting; at most one
+     * per Flutter engine. Stopping removes them, so that speech which was
+     * stopped before the engine was up never starts.
+     */
+    private val pendingRequests = ArrayList<SpeechRequest>()
+
+    /**
      * Whether TextToSpeech reports word positions (onRangeStart): never before
      * API 26, otherwise learned from the first utterance. Null while unknown.
      */
@@ -203,6 +210,7 @@ internal class SpeechEngine private constructor(private val context: Context) {
 
     private fun shutdown() {
         waitingRequests.clear()
+        pendingRequests.clear()
         stopCurrent()
         abandonFocus()
         main.removeCallbacks(hideMediaSession)
@@ -312,10 +320,46 @@ internal class SpeechEngine private constructor(private val context: Context) {
     }
 
     /**
+     * Speaks [request] as soon as TextToSpeech is up, and tells [done]
+     * whether an engine could be started.
+     *
+     * While the engine is starting the request can still be stopped or
+     * replaced like any other: it then reports `cancel` and is never spoken.
+     * Other work waiting for the engine (listing voices, say) is unaffected.
+     */
+    fun speakWhenReady(request: SpeechRequest, done: (Boolean) -> Unit) {
+        if (ready) {
+            speak(request)
+            done(true)
+            return
+        }
+        // A newer request replaces one that is still waiting for the engine.
+        dropPending(request.owner)
+        pendingRequests.add(request)
+        whenReady { ok ->
+            // Gone from the list means it was stopped or replaced meanwhile.
+            val stillWanted = pendingRequests.remove(request)
+            if (ok && stillWanted) speak(request)
+            done(ok)
+        }
+    }
+
+    private fun dropPending(owner: SpeechEventTarget) {
+        val iterator = pendingRequests.iterator()
+        while (iterator.hasNext()) {
+            val request = iterator.next()
+            if (request.owner === owner) {
+                iterator.remove()
+                emit(request, "cancel")
+            }
+        }
+    }
+
+    /**
      * Starts [request] now, replacing what the same Flutter engine was
      * speaking. If another Flutter engine is mid-utterance, waits for it.
      */
-    fun speak(request: SpeechRequest) {
+    private fun speak(request: SpeechRequest) {
         val owner = request.owner
         dropWaiting(owner)
         val busy = current
@@ -329,6 +373,7 @@ internal class SpeechEngine private constructor(private val context: Context) {
 
     /** Stops whatever [owner] is speaking or waiting to speak; it reports `cancel`. */
     fun stop(owner: SpeechEventTarget) {
+        dropPending(owner)
         dropWaiting(owner)
         if (current?.request?.owner === owner) {
             stopCurrent()
