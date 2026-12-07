@@ -319,6 +319,7 @@ try {
 ## Status
 
 This is a new package. The Dart tests pass and it has been run on macOS, iOS, Android, Windows and Web.
+The web example is deployed to [GitHub Pages](https://andjelkadzida.github.io/fluent-tts/).
 The Linux code has not yet been tested by the author; please report what you find.
 
 ## Getting Started
