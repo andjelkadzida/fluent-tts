@@ -1,4 +1,4 @@
-## 0.2.0
+## 0.1.1
 
 - **Changed:** the missing-voice dialog no longer needs `package:material_ui`.
   It is drawn with Flutter's basic widgets, so `FluentTtsScope` works under
