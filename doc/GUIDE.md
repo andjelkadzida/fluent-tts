@@ -6,7 +6,7 @@ The complete guide. For a short overview, see the [README](../README.md).
 
 | | Minimum |
 |---|---|
-| Flutter | 3.47, with `package:material_ui` for the widgets |
+| Flutter | 3.47 |
 | iOS | 13.0 |
 | macOS | 10.15 |
 | Android | API 24 (word events and precise resume need API 26) |
@@ -44,6 +44,9 @@ tts.language = 'en';   // not needed with FluentTtsScope
 // Speak and wait.
 await tts.speak('Hello world').done;
 
+// Options for every utterance that is given none. Speed is 1.0 until then.
+tts.defaults = const SpeechOptions(rate: 1.2);
+
 // Choose a voice and speed for this utterance only.
 final voice = (await tts.voices(language: 'en')).first;
 tts.speak(
@@ -75,6 +78,12 @@ text is never read out by the wrong language's voice. The language is the
 app's (`tts.language`, kept up to date by `FluentTtsScope`) unless the
 utterance names another.
 
+When the app's language changes, speech in the old language is cancelled,
+whether it is being spoken or waiting: the text belongs to the language the
+app has just left. Speech that named a voice or another language of its own
+keeps its place in the queue and carries on, and so does everything when
+only the region or script changes.
+
 Serbian, Montenegrin, Bosnian and Croatian voices can read each other's
 languages, so on every platform an installed one is used when the exact one
 is missing:
@@ -102,6 +111,32 @@ path to it instead.
 the app's language when that is Serbian (Cyrillic or Latin), Croatian,
 Bosnian or Montenegrin, and in English otherwise; pass your own
 `MissingVoiceTexts` for any other language.
+
+The dialog is drawn with Flutter's basic widgets, so it works under
+`MaterialApp` (from either Material library), `CupertinoApp` and
+`WidgetsApp` alike, and follows the device's light or dark mode. To show a
+dialog in your app's own style, give the scope a `dialogBuilder`. It gets
+the finished words, and its buttons close the dialog with the choice:
+
+```dart
+FluentTtsScope(
+  dialogBuilder: (context, content) => AlertDialog(
+    title: Text(content.title),
+    content: Text('${content.message}\n\n${content.hint}'),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(MissingVoiceChoice.cancel),
+        child: Text(content.cancelLabel),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.of(context).pop(MissingVoiceChoice.install),
+        child: Text(content.installLabel),
+      ),
+    ],
+  ),
+  child: HomePage(),
+)
+```
 
 Without the scope, set the language and show the dialog yourself:
 
@@ -136,11 +171,31 @@ To change the behaviour:
 - `tts.relatedLanguages` is the table of which languages can stand in for
   which.
 
+#### Adding a language family
+
+The built-in table covers Serbian, Montenegrin, Bosnian and Croatian. Other
+languages whose voices can read each other are added the same way: for each
+language code, list the others in the order they should be tried.
+
+```dart
+tts.relatedLanguages = {
+  ...FluentTts.defaultRelatedLanguages,
+  'nb': ['nn', 'da'],   // Norwegian Bokmål: try Nynorsk, then Danish
+  'nn': ['nb', 'da'],
+};
+```
+
+Only list languages a speaker would accept hearing their text in, and whose
+voices can read the same script. The conversion of Cyrillic to Latin is
+built in for Serbian only. If you know such a pair well, a pull request that
+adds it to the defaults is welcome.
+
 To check before speaking:
 
 ```dart
 await tts.languageStatus('sr');   // installed, downloadable or unavailable
 await tts.isLanguageAvailable('sr');
+await tts.defaultVoice();         // the voice of the app's language
 await tts.defaultVoice(language: 'hr');
 await tts.voices(language: 'sr', includeNotInstalled: true);
 ```
@@ -159,7 +214,10 @@ final utterance = tts.speak(article, startAt: bookmark);
 tts.nextSentence();
 tts.previousSentence();
 tts.seek(offset);                                   // jump anywhere
-tts.changeOptions(const SpeechOptions(rate: 1.5));  // from the current word on
+tts.changeRate(rate);       // a slider's value; from the current word on
+tts.changeVolume(volume);
+tts.changePitch(pitch);
+tts.changeOptions(const SpeechOptions(rate: 1.5));  // replace all options
 final bookmark = tts.position;                      // where it is now
 
 // A breath between two utterances.
@@ -211,7 +269,9 @@ find out at once rather than when a user locks their phone.
 ```
 
 While reading, Android shows a notification with the title and a pause/play
-button; that notification is what keeps the app alive. Android's rules
+button; that notification is what keeps the app alive. Its button is
+labelled in the device's language when that is Serbian (Cyrillic or Latin),
+Croatian, Bosnian, German or Italian, and in English otherwise. Android's rules
 bring a few things with it:
 
 - Reading has to **start while the app is on screen**. Android does not let
@@ -255,6 +315,9 @@ print(render.filePath);   // the full path it was written to
 tts.synthesizeToFile('Saved for later.', '$dir/clip.wav');
 ```
 
+Available on iOS, macOS, Android and Windows. Windows has no files folder
+of the app's own, so it needs the full path.
+
 ### Full control of the iOS audio session
 
 The defaults cover reading aloud. For an app that also records, needs
@@ -296,10 +359,11 @@ await flutterTts.setSpeechRate(0.5);
 await flutterTts.speak('Hello');
 ```
 
-It covers the commonly used calls (speak, stop, pause, the setters, voices,
-languages, handlers, queue mode, `awaitSpeakCompletion`), not every method.
-`setIosAudioCategory` is not needed: silent mode and other apps' audio are
-handled for you. Move to `FluentTts` when convenient.
+Every `FlutterTts` method and enum is there, so the app compiles as it is.
+Two things behave differently: a paused utterance is continued with
+`resume()` instead of a second `speak`, and `setSharedInstance` and
+`autoStopSharedSession` do nothing, because silent mode and other apps'
+audio are handled for you. Move to `FluentTts` when convenient.
 
 ### Silent mode and other audio
 
@@ -439,10 +503,10 @@ The plugin's own tests (`test/fluent_tts_test.dart`) contain a complete fake.
 | | iOS | macOS | Android | Web | Windows | Linux |
 |---|---|---|---|---|---|---|
 | Speak, queue, stop | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Pause / resume | ✓ | ✓ | ✓ | browser-dependent | ✓ | ✓ |
+| Pause / resume | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Voices, speed, pitch, volume | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Word events | ✓ | ✓ | API 26+ | browser-dependent | ✓ | – |
-| Synthesis to file | ✓ | ✓ | ✓ | – | – | – |
+| Synthesis to file | ✓ | ✓ | ✓ | – | ✓ | – |
 | Silent-mode and other-audio control | ✓ | n/a | ✓ | n/a | n/a | n/a |
 | Pauses for phone calls, then continues | ✓ | n/a | ✓ | n/a | n/a | n/a |
 | Zero-volume warning | ✓ | – | ✓ | – | – | – |
@@ -450,7 +514,7 @@ The plugin's own tests (`test/fluent_tts_test.dart`) contain a complete fake.
 | Related voice for Serbian, Montenegrin, Bosnian, Croatian | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Open the voice settings from a button | path shown | ✓ | ✓ | path shown | ✓ | path shown |
 | Downloadable-voice detection | – | – | ✓ | – | – | – |
-| Default voice | ✓ | ✓ | ✓ | ✓ | – | – |
+| Default voice (of the app's language) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Save by file name only | ✓ | ✓ | ✓ | – | – | – |
 | Sentence skipping, seeking, silence | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Media buttons | ✓ | ✓ | ✓ | – | – | – |
@@ -471,12 +535,16 @@ The plugin's own tests (`test/fluent_tts_test.dart`) contain a complete fake.
   time and the position is estimated, so a pause repeats at most a sentence
   or two.
 - **Voice gender** is reported on Apple platforms and Windows only.
-- **Files:** Android writes WAV; Apple platforms choose the container from the
-  file extension (`.wav` or `.caf`). Rendering takes its turn in the queue.
+- **Files:** Android and Windows write WAV; Apple platforms choose the
+  container from the file extension (`.wav` or `.caf`). Rendering takes its
+  turn in the queue.
 - **Web:** browsers only allow speech after the user has interacted with the
-  page, and voices differ by browser. Chrome on Android does not pause. Long
-  texts are spoken in sentence-sized pieces, because desktop Chrome cuts off
-  long single utterances with some voices.
+  page, and voices differ by browser. Pausing does not use the browser's own
+  pause, which Chrome on Android lacks and other browsers get wrong: speech
+  is stopped and continues from the word it had reached, or from an estimate
+  in browsers that report no words. Long texts are spoken in sentence-sized
+  pieces, because desktop Chrome cuts off long single utterances with some
+  voices.
 - **Windows:** lists both the classic SAPI voices and the newer OneCore
   voices that Windows 10 and 11 install per language (reported as
   `enhanced`). Narrator's "natural" voices are not available: Windows does

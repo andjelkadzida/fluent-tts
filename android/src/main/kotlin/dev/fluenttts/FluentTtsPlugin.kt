@@ -66,9 +66,10 @@ class FluentTtsPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, EventCha
                     result.error("bad_arguments", "id, text (and path) are required.", null)
                     return
                 }
-                whenReady(speech, result) {
-                    speech.speak(request)
-                    result.success(null)
+                // Answered once the engine is up. A request that is stopped
+                // while the engine is still starting is dropped there.
+                speech.speakWhenReady(request) { ok ->
+                    if (ok) result.success(null) else engineUnavailable(result)
                 }
             }
 
@@ -135,16 +136,16 @@ class FluentTtsPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, EventCha
     /** Runs [block] once TextToSpeech is up, or answers [result] with an error. */
     private fun whenReady(speech: SpeechEngine, result: MethodChannel.Result, block: () -> Unit) {
         speech.whenReady { ok ->
-            if (ok) {
-                block()
-            } else {
-                result.error(
-                    "engine_unavailable",
-                    "No text-to-speech engine could be started on this device.",
-                    null,
-                )
-            }
+            if (ok) block() else engineUnavailable(result)
         }
+    }
+
+    private fun engineUnavailable(result: MethodChannel.Result) {
+        result.error(
+            "engine_unavailable",
+            "No text-to-speech engine could be started on this device.",
+            null,
+        )
     }
 
     private fun requestFrom(call: MethodCall): SpeechRequest? {

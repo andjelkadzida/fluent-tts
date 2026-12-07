@@ -1,7 +1,7 @@
 import 'package:fluent_tts/fluent_tts.dart';
 import 'package:fluent_tts/widgets.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 
 import 'fake_tts.dart';
 
@@ -10,6 +10,18 @@ void main() {
   const croatian = Voice(id: 'lana', name: 'Lana', locale: 'hr-HR');
 
   late FakeTts fake;
+
+  // The widgets need nothing from Material or Cupertino, so the tests run
+  // them in the plainest app there is.
+  Widget app(Widget home) => WidgetsApp(
+    color: const Color(0xFF000000),
+    pageRouteBuilder: <T>(RouteSettings settings, WidgetBuilder builder) =>
+        PageRouteBuilder<T>(
+          settings: settings,
+          pageBuilder: (context, _, _) => builder(context),
+        ),
+    home: home,
+  );
 
   setUp(() {
     fake = FakeTts();
@@ -123,12 +135,7 @@ void main() {
     ) async {
       fake.installed = const [english];
       await tester.pumpWidget(
-        const MaterialApp(
-          home: FluentTtsScope(
-            language: 'fr-FR',
-            child: Scaffold(body: Text('app')),
-          ),
-        ),
+        app(const FluentTtsScope(language: 'fr-FR', child: Text('app'))),
       );
       expect(FluentTts().language, 'fr-FR');
 
@@ -146,13 +153,65 @@ void main() {
     });
 
     testWidgets('follows the language the app is displayed in', (tester) async {
+      await tester.pumpWidget(app(const FluentTtsScope(child: Text('app'))));
+      // An app with no locales of its own is in American English.
+      expect(FluentTts().language, 'en-US');
+    });
+
+    testWidgets('the dialog can be dismissed and is not shown twice', (
+      tester,
+    ) async {
+      fake.installed = const [english];
+      MissingVoiceChoice? chosen;
       await tester.pumpWidget(
-        const MaterialApp(
-          home: FluentTtsScope(child: Scaffold(body: Text('app'))),
+        app(
+          FluentTtsScope(
+            language: 'fr-FR',
+            onChoice: (_, choice) => chosen = choice,
+            child: const Text('app'),
+          ),
         ),
       );
-      // A MaterialApp with no locales of its own is in American English.
-      expect(FluentTts().language, 'en-US');
+
+      FluentTts().speak('Bonjour');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(chosen, MissingVoiceChoice.cancel);
+      expect(find.text('Voice not installed'), findsNothing);
+      expect(fake.log, isNot(contains('openVoiceSettings')));
+
+      // The user said no; the same language does not ask again.
+      FluentTts().speak('Bonsoir');
+      await tester.pumpAndSettle();
+      expect(find.text('Voice not installed'), findsNothing);
+    });
+
+    testWidgets('an app can build the dialog in its own style', (tester) async {
+      fake.installed = const [english];
+      await tester.pumpWidget(
+        app(
+          FluentTtsScope(
+            language: 'fr-FR',
+            dialogBuilder: (context, content) => Center(
+              child: GestureDetector(
+                onTap: () =>
+                    Navigator.of(context).pop(MissingVoiceChoice.install),
+                child: Text('custom: ${content.installLabel}'),
+              ),
+            ),
+            child: const Text('app'),
+          ),
+        ),
+      );
+
+      FluentTts().speak('Bonjour');
+      await tester.pumpAndSettle();
+      expect(find.text('Voice not installed'), findsNothing);
+
+      await tester.tap(find.text('custom: Open voice settings'));
+      await tester.pumpAndSettle();
+      expect(fake.log, contains('openVoiceSettings'));
     });
   });
 }

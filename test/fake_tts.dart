@@ -62,9 +62,14 @@ class FakeTts extends TtsPlatform {
     return true;
   }
 
+  /// When set, [voices] does not answer until this completes, so that a
+  /// test can act while the voice list is still being read.
+  Completer<void>? voicesGate;
+
   @override
   Future<List<Voice>> voices({bool refresh = false}) async {
     log.add('voices');
+    await voicesGate?.future;
     return installed;
   }
 

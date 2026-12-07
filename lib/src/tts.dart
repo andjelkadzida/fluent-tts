@@ -67,6 +67,14 @@ class Utterance {
   int _segment = 0;
   bool _started = false;
 
+  /// Its options were changed while it was paused: resuming has to send it
+  /// again, because the platform still holds it with the old ones.
+  bool _resendOnResume = false;
+
+  /// Paused before the platform began to speak it: nothing is with the
+  /// platform, and resuming sends it.
+  bool _held = false;
+
   /// Whether the voice for [SpeechOptions.language] has been looked up.
   bool _voiceResolved = false;
 
@@ -179,7 +187,71 @@ class FluentTts {
   /// step with the app's own language. Set it yourself if you do not use
   /// that widget. While it is null, such utterances are left to the
   /// platform's default voice.
-  String? language;
+  ///
+  /// Changing it to another language cancels the speech that is in the old
+  /// one, whether it is being spoken or waiting: that text belongs to the
+  /// language the app has just left. Everything else carries on: speech that
+  /// named a voice or another language of its own, silences, and files being
+  /// rendered. A change of region or script only (`sr-Latn-RS` to
+  /// `sr-Cyrl-RS`) cancels nothing.
+  String? get language => _language;
+  String? _language;
+
+  set language(String? value) {
+    final old = _language;
+    _language = value;
+    if (old == null || value == null) return;
+    final left = _baseLanguage(old);
+    if (left == _baseLanguage(value)) return;
+
+    bool inOldLanguage(Utterance utterance) {
+      final options = utterance._options;
+      final spoken = options.language;
+      return utterance._isSpeech &&
+          options.voice == null &&
+          spoken != null &&
+          _baseLanguage(spoken) == left;
+    }
+
+    // Only what is in the old language goes; the rest keeps its place.
+    final cancelled = <Utterance>[];
+    final active = _active;
+    var stopActive = false;
+    if (active != null && inOldLanguage(active)) {
+      stopActive = true;
+      _release();
+      cancelled.add(active);
+    }
+    _waiting.removeWhere((utterance) {
+      if (!inOldLanguage(utterance)) return false;
+      cancelled.add(utterance);
+      return true;
+    });
+    for (final utterance in cancelled) {
+      _close(utterance, SpeechOutcome.cancelled);
+    }
+    if (stopActive) {
+      // The platform is only told to stop when it is speaking one of them;
+      // whatever is next in the queue then takes its turn.
+      _ignore(_platform.stop());
+      _pump();
+    }
+  }
+
+  /// The options of every utterance that is given none: a plain
+  /// `speak(text)` uses them. They start out as normal speed (`1.0`), normal
+  /// pitch and full volume, in the app's [language].
+  ///
+  /// Set them once, for example from the app's settings, and no call has to
+  /// pass options again:
+  ///
+  /// ```dart
+  /// tts.defaults = const SpeechOptions(rate: 1.2);
+  /// ```
+  ///
+  /// [changeRate], [changeVolume] and [changePitch] keep them up to date, so
+  /// an app whose speed slider calls `changeRate` has nothing to store.
+  SpeechOptions defaults = const SpeechOptions();
 
   /// Whether to open the system's voice settings by itself, without asking,
   /// when an utterance needs a voice that is not installed and there is no
@@ -302,7 +374,8 @@ class FluentTts {
   /// waiting is cancelled first. With [QueueMode.add] the text waits its
   /// turn.
   ///
-  /// Without [options] it is spoken in the app's [language].
+  /// Without [options] it is spoken with the [defaults], in the app's
+  /// [language].
   ///
   /// [startAt] skips the beginning: speech starts at that offset in [text],
   /// and word offsets still refer to the whole text.
@@ -320,11 +393,16 @@ class FluentTts {
   /// fit the engine's input limit, and word offsets still refer to [text].
   Utterance speak(
     String text, {
-    SpeechOptions options = const SpeechOptions(),
+    SpeechOptions? options,
     QueueMode mode = QueueMode.flush,
     int startAt = 0,
   }) {
-    final utterance = _create(text, _inAppLanguage(options), null, null);
+    final utterance = _create(
+      text,
+      _inAppLanguage(options ?? defaults),
+      null,
+      null,
+    );
     utterance._offset = min(max(startAt, 0), text.length);
     utterance._position = utterance._offset;
     return _submit(utterance, mode);
@@ -332,26 +410,27 @@ class FluentTts {
 
   /// Renders [text] into an audio file at [path] instead of playing it.
   ///
-  /// Available on iOS, macOS and Android. On web, Windows and Linux the
+  /// Available on iOS, macOS, Android and Windows. On web and Linux the
   /// returned utterance fails with a [TtsException] whose code is
   /// `unsupported`.
   ///
   /// [path] is either a full path, or just a file name such as `clip.wav`.
   /// A bare file name is saved in the app's own files folder (the documents
   /// folder on Apple platforms, the app's external files folder on
-  /// Android); [Utterance.filePath] then tells you where it went.
+  /// Android); [Utterance.filePath] then tells you where it went. Windows
+  /// has no such folder and needs the full path.
   ///
-  /// Use a `.wav` name: Android always writes WAV, and Apple platforms pick
-  /// the container from the extension (`.wav` or `.caf`). The file is ready
-  /// when [Utterance.done] completes. Rendering takes its turn in the same
-  /// queue as speech, so it never cuts an utterance off.
+  /// Use a `.wav` name: Android and Windows always write WAV, and Apple
+  /// platforms pick the container from the extension (`.wav` or `.caf`).
+  /// The file is ready when [Utterance.done] completes. Rendering takes its
+  /// turn in the same queue as speech, so it never cuts an utterance off.
   Utterance synthesizeToFile(
     String text,
     String path, {
-    SpeechOptions options = const SpeechOptions(),
+    SpeechOptions? options,
   }) {
     return _submit(
-      _create(text, _inAppLanguage(options), path, null),
+      _create(text, _inAppLanguage(options ?? defaults), path, null),
       QueueMode.add,
     );
   }
@@ -374,6 +453,12 @@ class FluentTts {
 
   /// Pauses the current utterance. Returns false if nothing could be paused.
   ///
+  /// An utterance that has not begun to sound yet (its voice is still being
+  /// looked up, or the engine is still starting) is held back instead, and
+  /// [resume] speaks it from its beginning. It reports [SpeechPaused] and
+  /// [SpeechResumed] like any other pause, and [SpeechStarted] only once it
+  /// really starts.
+  ///
   /// On Android, which has no native pause, speech resumes from the last
   /// word boundary the engine reported, or from an estimate for engines that
   /// report none. On Linux speech resumes from the start of the sentence it
@@ -390,6 +475,16 @@ class FluentTts {
       _emit(utterance, SpeechPaused(utterance.id));
       return true;
     }
+    if (utterance._isSpeech && !utterance._started) {
+      // The engine has nothing to pause yet, and some refuse and then start
+      // speaking anyway. Take the utterance back; resume() sends it again.
+      utterance._held = true;
+      utterance._segment++; // what was already sent no longer counts
+      _paused = true;
+      _emit(utterance, SpeechPaused(utterance.id));
+      _ignore(_platform.stop());
+      return true;
+    }
     return _platform.pause();
   }
 
@@ -402,6 +497,18 @@ class FluentTts {
       _paused = false;
       _emit(utterance, SpeechResumed(utterance.id));
       _runSilence(utterance);
+      return true;
+    }
+    if (utterance._held) {
+      utterance._held = false;
+      utterance._resendOnResume = false; // it is sent now, as it is
+      _paused = false;
+      _emit(utterance, SpeechResumed(utterance.id));
+      _dispatch(utterance);
+      return true;
+    }
+    if (_paused && utterance._resendOnResume) {
+      _restart(utterance, utterance._position);
       return true;
     }
     return _platform.resume();
@@ -467,7 +574,11 @@ class FluentTts {
 
   /// Applies [options] to the utterance being spoken without starting it
   /// over: speech continues from the current word with the new speed, voice,
-  /// pitch or volume.
+  /// pitch or volume. While paused, they take effect when speech resumes.
+  ///
+  /// [options] replace all of the utterance's options. To change only the
+  /// speed, volume or pitch, use [changeRate], [changeVolume] or
+  /// [changePitch].
   ///
   /// On platforms that do not report words (see [Utterance.position]) it
   /// continues from where speech last started instead.
@@ -480,8 +591,63 @@ class FluentTts {
     utterance._voiceResolved = false;
     utterance._substituteVoice = null;
     utterance._transliterated = false;
-    _restart(utterance, utterance._position);
+    _reapply(utterance);
     return true;
+  }
+
+  /// Changes the speed of speech from now on: the utterance being spoken
+  /// continues from the current word at [rate] (`1.0` is normal speed), and
+  /// utterances waiting in the queue are spoken at it too. Everything else
+  /// about them, such as the voice, stays as it is.
+  ///
+  /// This is what a speed slider calls. While paused, the new speed takes
+  /// effect when speech resumes. It also becomes the speed of the
+  /// [defaults], so a later `speak(text)` without options keeps it; an
+  /// utterance that is given options of its own uses those, as always.
+  ///
+  /// Returns whether there was speech to change right now.
+  bool changeRate(double rate) =>
+      _change((options) => options.copyWith(rate: rate));
+
+  /// Changes the volume of speech from now on, from `0.0` to `1.0`. See
+  /// [changeRate] for what it applies to.
+  bool changeVolume(double volume) =>
+      _change((options) => options.copyWith(volume: volume));
+
+  /// Changes the pitch of speech from now on (`1.0` is normal). See
+  /// [changeRate] for what it applies to.
+  bool changePitch(double pitch) =>
+      _change((options) => options.copyWith(pitch: pitch));
+
+  /// Edits the [defaults] and the options of the utterance being spoken and
+  /// of the speech waiting behind it. The voice stays, so nothing is looked
+  /// up again.
+  bool _change(SpeechOptions Function(SpeechOptions) edit) {
+    defaults = edit(defaults);
+    var changed = false;
+    for (final waiting in _waiting) {
+      if (!waiting._isSpeech) continue;
+      waiting._options = edit(waiting._options);
+      changed = true;
+    }
+    final utterance = _speaking;
+    if (utterance != null) {
+      utterance._options = edit(utterance._options);
+      _reapply(utterance);
+      changed = true;
+    }
+    return changed;
+  }
+
+  /// Makes changed options audible: speech continues from the current word
+  /// as a new segment. A paused utterance stays paused and is sent again
+  /// when it resumes.
+  void _reapply(Utterance utterance) {
+    if (_paused) {
+      utterance._resendOnResume = true;
+    } else {
+      _restart(utterance, utterance._position);
+    }
   }
 
   /// [options] with the app's [language] filled in, if they name neither a
@@ -505,6 +671,8 @@ class FluentTts {
   void _restart(Utterance utterance, int offset) {
     utterance._offset = min(max(offset, 0), utterance.text.length);
     utterance._position = utterance._offset;
+    utterance._resendOnResume = false;
+    utterance._held = false;
     if (_paused) {
       // A new segment starts speaking straight away.
       _paused = false;
@@ -592,17 +760,41 @@ class FluentTts {
     return status;
   }
 
-  /// The voice the system uses when none is named: for [language] if given
-  /// and the platform keeps a default per language (Apple platforms),
-  /// otherwise the overall default. Falls back to the best installed voice
-  /// for [language]. Null if nothing suitable is installed.
+  /// The voice that reads the app's speech when an utterance names none:
+  /// the voice of the app's [language], or of [language] if given.
+  ///
+  /// It is not the voice selected in the device's settings, which may well
+  /// be in another language. Among the installed voices of the language, the
+  /// one the system prefers is returned where the platform says which that
+  /// is (Apple platforms keep one per language), and otherwise the best one.
+  /// When the language has no voice but a related language has (see
+  /// [relatedLanguages]), that voice is returned, because it is the one that
+  /// would speak. Null if nothing suitable is installed.
+  ///
+  /// Only when the app has no [language] and none is given is there nothing
+  /// to go by but the system's own choice, which is then returned.
   Future<Voice?> defaultVoice({String? language}) async {
-    final installed = await voices(language: language);
-    final id = await _platform.defaultVoiceId(language: language);
-    for (final voice in installed) {
+    final wanted = language ?? this.language;
+    var candidates = await voices(language: wanted);
+    if (candidates.isEmpty && wanted != null) {
+      // `sr-Latn-RS` has no voice listed under that exact tag; `sr` has.
+      final base = _baseLanguage(wanted);
+      candidates = await voices(language: base);
+      if (candidates.isEmpty) {
+        final all = await voices();
+        for (final other in relatedLanguages[base] ?? const <String>[]) {
+          for (final voice in all) {
+            if (voice.speaks(other)) return voice;
+          }
+        }
+        return null;
+      }
+    }
+    final id = await _platform.defaultVoiceId(language: wanted);
+    for (final voice in candidates) {
       if (voice.id == id) return voice;
     }
-    return installed.isEmpty ? null : installed.first;
+    return candidates.isEmpty ? null : candidates.first;
   }
 
   /// Takes the user to where voices are installed: the speech engine's
@@ -802,7 +994,12 @@ class FluentTts {
   /// Makes sure a voice exists for the language of [utterance], choosing a
   /// related one where that is allowed. Throws [VoiceUnavailableException].
   Future<void> _resolveVoice(Utterance utterance) async {
+    final segment = utterance._segment;
     final substitute = await _findSubstitute(utterance);
+    // While the voice list was being read the utterance may have been held
+    // back, sent again or given other options. This answer was worked out
+    // for what it was then; it must not be recorded against what it is now.
+    if (utterance._segment != segment) return;
     utterance._voiceResolved = true;
     utterance._substituteVoice = substitute;
     utterance._transliterated =
@@ -979,6 +1176,13 @@ class FluentTts {
       case PlatformEventType.resumed:
         _paused = false;
         _emit(utterance, SpeechResumed(utterance.id));
+        if (utterance._resendOnResume) {
+          // Speech was resumed from outside this class (the notification,
+          // a headset button, the lock screen), so the platform has carried
+          // on with the options it was given before the pause. Send the
+          // rest again with the ones that were set meanwhile.
+          _restart(utterance, utterance._position);
+        }
       case PlatformEventType.completed:
         _finish(utterance, SpeechOutcome.completed);
       case PlatformEventType.cancelled:

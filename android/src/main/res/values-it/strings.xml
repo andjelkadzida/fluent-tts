@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fluent_tts_play">Riproduci</string>
+    <string name="fluent_tts_pause">Pausa</string>
+    <string name="fluent_tts_channel">Lettura ad alta voce</string>
+</resources>

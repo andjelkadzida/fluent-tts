@@ -168,10 +168,32 @@ void main() {
       },
     );
 
+    test('speak without options uses the defaults', () {
+      tts.defaults = const SpeechOptions(rate: 1.5, volume: 0.4);
+      tts.speak('Hello');
+      expect(fake.requests.last.options.rate, 1.5);
+      expect(fake.requests.last.options.volume, 0.4);
+
+      // Options given to an utterance are used as they are.
+      tts.speak('Hello', options: const SpeechOptions(rate: 2));
+      expect(fake.requests.last.options.rate, 2);
+      expect(fake.requests.last.options.volume, 1);
+    });
+
+    test('speed is normal by default, and changeRate is remembered', () {
+      expect(tts.defaults.rate, 1.0);
+
+      expect(tts.changeRate(1.3), isFalse); // nothing is speaking yet
+      expect(tts.defaults.rate, 1.3);
+      tts.speak('Hello');
+      expect(fake.requests.last.options.rate, 1.3);
+    });
+
     test('pause state follows what the platform reports', () async {
       expect(await tts.pause(), isFalse); // nothing to pause
 
       final utterance = tts.speak('Hello');
+      fake.emit(PlatformEventType.started, pid(utterance));
       expect(await tts.pause(), isTrue);
       fake.emit(PlatformEventType.paused, pid(utterance));
       expect(tts.isPaused, isTrue);

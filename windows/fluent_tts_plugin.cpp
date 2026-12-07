@@ -101,6 +101,9 @@ struct Job {
   double pitch = 1.0;
   double volume = 1.0;
   bool started = false;
+  // Where to write the audio when it is rendered to a file instead of being
+  // spoken. Empty for ordinary speech.
+  std::wstring path;
   // SAPI stream number of this utterance; events of any other stream belong
   // to something that was already stopped.
   ULONG stream = 0;
@@ -108,6 +111,13 @@ struct Job {
   // string given to SAPI, the matching position in `text`. Empty otherwise.
   std::vector<int> offsets;
 };
+
+// The format id of plain wave audio (SAPI's SPDFID_WaveFormatEx), spelled
+// out here so that the plugin does not have to link against sapi.lib for it.
+const GUID kWaveFormatId = {0xC31ADBAE,
+                            0x527F,
+                            0x4FF5,
+                            {0xA2, 0x30, 0xF6, 0x2B, 0xB6, 0x1F, 0xF7, 0x0C}};
 
 struct VoiceInfo {
   ComPtr<ISpObjectToken> token;
@@ -214,6 +224,7 @@ class FluentTtsPlugin : public flutter::Plugin {
   const std::vector<VoiceInfo>& Voices(bool refresh = false);
   void Speak(std::unique_ptr<Job> job);
   void Stop();
+  void CloseFile();
   void ApplyVoice(const Job& job);
   void Finish(const char* type, const char* message = nullptr);
   void Emit(const char* type, const std::string& id, const char* message = nullptr,
@@ -228,6 +239,8 @@ class FluentTtsPlugin : public flutter::Plugin {
   ComPtr<ISpVoice> voice_;
   std::unique_ptr<Job> current_;
   bool paused_ = false;
+  // The audio file being written while an utterance is rendered to a file.
+  ComPtr<ISpStream> file_;
 
   // Installed voices, read from the registry once instead of per utterance.
   std::vector<VoiceInfo> voices_;
@@ -277,8 +290,12 @@ void FluentTtsPlugin::RegisterWithRegistrar(
 FluentTtsPlugin::~FluentTtsPlugin() {
   if (voice_) {
     voice_->SetNotifySink(nullptr);
-    voice_->Speak(nullptr, SPF_ASYNC | SPF_PURGEBEFORESPEAK, nullptr);
+    voice_->Speak(nullptr,
+                  file_ ? SPF_PURGEBEFORESPEAK
+                        : (SPF_ASYNC | SPF_PURGEBEFORESPEAK),
+                  nullptr);
   }
+  CloseFile();
 }
 
 bool FluentTtsPlugin::EnsureVoice() {
@@ -383,11 +400,15 @@ void FluentTtsPlugin::Stop() {
   current_.reset();
   if (voice_) {
     // Drop what SAPI is speaking, then lift a pause so the next utterance is
-    // not held back.
-    voice_->Speak(nullptr, SPF_ASYNC | SPF_PURGEBEFORESPEAK, nullptr);
+    // not held back. A render is dropped without SPF_ASYNC, so that SAPI has
+    // let go of the file before it is closed.
+    const DWORD purge = file_ ? SPF_PURGEBEFORESPEAK
+                              : (SPF_ASYNC | SPF_PURGEBEFORESPEAK);
+    voice_->Speak(nullptr, purge, nullptr);
     if (paused_) voice_->Resume();
   }
   paused_ = false;
+  CloseFile();
   Emit("cancel", id);
 }
 
@@ -397,7 +418,18 @@ void FluentTtsPlugin::Finish(const char* type, const char* message) {
   const std::string id = current_->id;
   current_.reset();
   paused_ = false;
+  // The file is complete before "done" is reported.
+  CloseFile();
   Emit(type, id, message);
+}
+
+// Finishes the audio file of a render, if there is one, and gives the voice
+// its normal output, the default audio device, back.
+void FluentTtsPlugin::CloseFile() {
+  if (!file_) return;
+  if (voice_) voice_->SetOutput(nullptr, TRUE);
+  file_->Close();
+  file_.Reset();
 }
 
 void FluentTtsPlugin::ApplyVoice(const Job& job) {
@@ -485,6 +517,29 @@ void FluentTtsPlugin::Speak(std::unique_ptr<Job> job) {
     flags = SPF_ASYNC | SPF_IS_XML;
   }
 
+  if (!current.path.empty()) {
+    // Send the audio into a WAV file instead of to the speakers: 22.05 kHz,
+    // 16-bit, mono, which is what SAPI voices produce.
+    WAVEFORMATEX format = {};
+    format.wFormatTag = 1;  // WAVE_FORMAT_PCM
+    format.nChannels = 1;
+    format.nSamplesPerSec = 22050;
+    format.wBitsPerSample = 16;
+    format.nBlockAlign = 2;
+    format.nAvgBytesPerSec = 44100;
+    ComPtr<ISpStream> file;
+    if (FAILED(CoCreateInstance(__uuidof(SpStream), nullptr, CLSCTX_ALL,
+                                IID_PPV_ARGS(&file))) ||
+        !file ||
+        FAILED(file->BindToFile(current.path.c_str(), SPFM_CREATE_ALWAYS,
+                                &kWaveFormatId, &format, 0)) ||
+        FAILED(voice_->SetOutput(file.Get(), TRUE))) {
+      Finish("error", "The audio file could not be created.");
+      return;
+    }
+    file_ = file;
+  }
+
   ULONG stream = 0;
   if (FAILED(voice_->Speak(spoken->c_str(), flags, &stream))) {
     Finish("error", "The speech engine rejected the text.");
@@ -503,7 +558,7 @@ void FluentTtsPlugin::HandleMethodCall(
                                   : nullptr;
   const EncodableMap& args = found != nullptr ? *found : empty;
 
-  if (method == "speak") {
+  if (method == "speak" || method == "synthesizeToFile") {
     auto job = std::make_unique<Job>();
     job->id = StringArg(args, "id");
     job->text = Widen(StringArg(args, "text"));
@@ -515,6 +570,13 @@ void FluentTtsPlugin::HandleMethodCall(
     if (job->id.empty()) {
       result->Error("bad_arguments", "id and text are required.");
       return;
+    }
+    if (method == "synthesizeToFile") {
+      job->path = Widen(StringArg(args, "path"));
+      if (job->path.empty()) {
+        result->Error("bad_arguments", "path is required.");
+        return;
+      }
     }
     if (!EnsureVoice()) {
       result->Error("engine_unavailable",
@@ -569,9 +631,6 @@ void FluentTtsPlugin::HandleMethodCall(
     // Nothing to configure or read: Windows has no silent switch, and the
     // app cannot see the system volume.
     result->Success();
-  } else if (method == "synthesizeToFile") {
-    result->Error("unsupported",
-                  "Synthesis to a file is not available on Windows.");
   } else {
     result->NotImplemented();
   }

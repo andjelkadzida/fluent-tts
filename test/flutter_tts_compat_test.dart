@@ -1,5 +1,6 @@
 import 'package:fluent_tts/fluent_tts.dart';
 import 'package:fluent_tts/flutter_tts_compat.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_tts.dart';
@@ -47,6 +48,80 @@ void main() {
     ]);
     expect(await flutterTts.getLanguages, ['hr-HR']);
     expect(await flutterTts.isLanguageAvailable('hr-HR'), isTrue);
+  });
+
+  test('the rest of the old API is there and answers sensibly', () async {
+    const lana = Voice(id: 'com.apple.lana', name: 'Lana', locale: 'hr-HR');
+    const notDownloaded = Voice(
+      id: 'sr1',
+      name: 'Milena',
+      locale: 'sr-RS',
+      installed: false,
+    );
+    fake.installed = const [lana, notDownloaded];
+    fake.systemDefaultVoice = lana.id;
+
+    expect(await flutterTts.isLanguageInstalled('hr-HR'), isTrue);
+    expect(await flutterTts.isLanguageInstalled('sr-RS'), isFalse);
+    expect(await flutterTts.areLanguagesInstalled(['hr', 'sr', 'fr']), {
+      'hr': true,
+      'sr': false,
+      'fr': false,
+    });
+    expect(await flutterTts.getDefaultVoice, {
+      'name': 'Lana',
+      'locale': 'hr-HR',
+    });
+    expect(await flutterTts.getDefaultEngine, isNull);
+    // Tests run as Android.
+    expect(await flutterTts.getMaxSpeechInputLength, 4000);
+
+    final range = await flutterTts.getSpeechRateValidRange;
+    expect(range.normal, 0.5);
+    expect(range.platform, TextToSpeechPlatform.android);
+
+    // A voice can be chosen by its identifier, and cleared again.
+    expect(await flutterTts.setVoice({'identifier': lana.id}), 1);
+    await flutterTts.speak('Bok');
+    expect(fake.requests.last.options.voice, lana);
+    expect(await flutterTts.clearVoice(), 1);
+    await flutterTts.speak('Bok');
+    expect(fake.requests.last.options.voice, isNull);
+
+    expect(await flutterTts.autoStopSharedSession(true), 1);
+  });
+
+  test('the navigation and iOS audio calls reach configureAudio', () async {
+    await flutterTts.setAudioAttributesForNavigation();
+    expect(FluentTts().audioConfig.navigationGuidance, isTrue);
+
+    // Off iOS the audio category call does nothing, as in flutter_tts.
+    await flutterTts.setIosAudioCategory(
+      IosTextToSpeechAudioCategory.playback,
+      [IosTextToSpeechAudioCategoryOptions.mixWithOthers],
+    );
+    expect(FluentTts().audioConfig.iosSession, IosAudioSession.automatic);
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      await flutterTts.setIosAudioCategory(
+        IosTextToSpeechAudioCategory.ambientSolo,
+        [
+          IosTextToSpeechAudioCategoryOptions.mixWithOthers,
+          IosTextToSpeechAudioCategoryOptions.duckOthers,
+        ],
+        IosTextToSpeechAudioMode.spokenAudio,
+      );
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+    final session = FluentTts().audioConfig.iosSession;
+    expect(session.category, IosAudioCategory.soloAmbient);
+    expect(session.options, {
+      IosAudioOption.mixWithOthers,
+      IosAudioOption.duckOthers,
+    });
+    expect(session.mode, IosAudioMode.spokenAudio);
   });
 
   test('handlers fire for what this object spoke', () async {

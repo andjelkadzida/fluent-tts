@@ -52,12 +52,25 @@ jobs:
             exit 1
           fi
           tag="v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
             echo "::notice::$tag already exists - bump the version in pubspec.yaml to publish."
             echo "new=false" >> "$GITHUB_OUTPUT"
           else
             echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The newest entry of the changelog has to be for this version, so the
+      # two files can never disagree in a release.
+      - name: Check that the changelog has this version
+        if: steps.version.outputs.new == 'true'
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          top=$(grep -m1 '^## ' CHANGELOG.md | sed -E 's/^##[[:space:]]*//; s/[[:space:]]*$//')
+          if [ "$top" != "$version" ]; then
+            echo "::error::CHANGELOG.md starts with '$top' but pubspec.yaml says $version."
+            exit 1
           fi
 
       # A published version can never be replaced, so check it first.

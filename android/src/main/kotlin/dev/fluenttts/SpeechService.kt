@@ -148,9 +148,9 @@ class SpeechService : Service() {
         engine.mediaSessionToken()?.let { style.setMediaSession(it) }
 
         val button = if (paused) {
-            action(android.R.drawable.ic_media_play, "Play", ACTION_RESUME)
+            action(android.R.drawable.ic_media_play, getString(R.string.fluent_tts_play), ACTION_RESUME)
         } else {
-            action(android.R.drawable.ic_media_pause, "Pause", ACTION_PAUSE)
+            action(android.R.drawable.ic_media_pause, getString(R.string.fluent_tts_pause), ACTION_PAUSE)
         }
 
         builder
@@ -186,11 +186,15 @@ class SpeechService : Service() {
     private fun createChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         // Low importance: visible, but silent. It must never make a sound of
-        // its own while the app is speaking.
+        // its own while the app is speaking. Creating a channel that exists
+        // only renames it, which keeps the name in the device's language.
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Reading aloud", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(
+                CHANNEL_ID,
+                getString(R.string.fluent_tts_channel),
+                NotificationManager.IMPORTANCE_LOW,
+            ),
         )
     }
 }
