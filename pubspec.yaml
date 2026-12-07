@@ -1,10 +1,9 @@
 name: fluent_tts
 description: >-
-  Text-to-speech that works without setup on iOS, macOS, Android, web,
-  Windows and Linux: speaks in the app's language, uses a related voice when
-  the exact one is missing, and helps the user install one. No CocoaPods.
-version: 0.11.0
-# Before publishing, point these at your repository:
+  Text-to-speech for iOS, macOS, Android, web, Windows and Linux with no
+  setup. Speaks in the app's language and falls back to a related voice.
+  No CocoaPods.
+version: 0.1.0
 repository: https://github.com/andjelkadzida/fluent-tts
 issue_tracker: https://github.com/andjelkadzida/fluent-tts/issues
 topics:
