@@ -102,11 +102,64 @@ void main() {
       expect(utterance.options.rate, 2);
     });
 
+    test('changeRate changes only the speed, from the current word', () {
+      const voice = Voice(id: 'v', name: 'V', locale: 'en-US');
+      final utterance = tts.speak(
+        'Hello brave new world',
+        options: const SpeechOptions(voice: voice, volume: 0.5),
+      );
+      fake.emit(PlatformEventType.word, pid(utterance), start: 6, end: 11);
+
+      expect(tts.changeRate(1.5), isTrue);
+      expect(fake.requests.last.text, 'brave new world');
+      expect(fake.requests.last.options.rate, 1.5);
+      expect(fake.requests.last.options.voice, voice);
+      expect(fake.requests.last.options.volume, 0.5);
+      expect(utterance.options.rate, 1.5);
+
+      expect(tts.changeVolume(0.8), isTrue);
+      expect(tts.changePitch(1.2), isTrue);
+      expect(fake.requests.last.options.rate, 1.5);
+      expect(fake.requests.last.options.volume, 0.8);
+      expect(fake.requests.last.options.pitch, 1.2);
+    });
+
+    test('changeRate also applies to what is waiting in the queue', () async {
+      final first = tts.speak('One.');
+      final second = tts.speak('Two.', mode: QueueMode.add);
+
+      expect(tts.changeRate(2), isTrue);
+      expect(second.options.rate, 2);
+
+      fake.emit(PlatformEventType.completed, pid(first));
+      await pumpEventQueue();
+      expect(fake.requests.last.text, 'Two.');
+      expect(fake.requests.last.options.rate, 2);
+    });
+
+    test('a change while paused takes effect on resume', () async {
+      final utterance = tts.speak('Hello brave new world');
+      fake.emit(PlatformEventType.started, pid(utterance));
+      fake.emit(PlatformEventType.word, pid(utterance), start: 6, end: 11);
+      fake.emit(PlatformEventType.paused, pid(utterance));
+
+      expect(tts.changeRate(2), isTrue);
+      expect(tts.isPaused, isTrue);
+      expect(fake.requests, hasLength(1)); // nothing is spoken meanwhile
+
+      expect(await tts.resume(), isTrue);
+      expect(tts.isPaused, isFalse);
+      expect(fake.log, isNot(contains('resume'))); // sent again instead
+      expect(fake.requests.last.text, 'brave new world');
+      expect(fake.requests.last.options.rate, 2);
+    });
+
     test('reading controls need something to be speaking', () {
       expect(tts.seek(3), isFalse);
       expect(tts.nextSentence(), isFalse);
       expect(tts.previousSentence(), isFalse);
       expect(tts.changeOptions(const SpeechOptions(rate: 2)), isFalse);
+      expect(tts.changeRate(2), isFalse);
       expect(tts.position, isNull);
     });
 
@@ -197,6 +250,46 @@ void main() {
       }
       fail('expected the utterance to fail for lack of a voice');
     }
+
+    test('changing the app language stops speech in the old one', () async {
+      fake.installed = const [serbian, english];
+      tts.language = 'sr';
+      final spoken = tts.speak('Dobar dan');
+      final queued = tts.speak('Laku noc', mode: QueueMode.add);
+      await pumpEventQueue();
+      expect(fake.requests, hasLength(1));
+
+      // Another script or region of the same language changes nothing.
+      tts.language = 'sr-Latn-RS';
+      expect(spoken.isFinished, isFalse);
+      expect(fake.log, isNot(contains('stop')));
+
+      tts.language = 'en';
+      expect(await spoken.done, SpeechOutcome.cancelled);
+      expect(await queued.done, SpeechOutcome.cancelled);
+      expect(fake.log.last, 'stop');
+      expect(tts.isBusy, isFalse);
+
+      // Speech after the change is in the new language.
+      tts.speak('Good day');
+      await pumpEventQueue();
+      expect(fake.requests.last.text, 'Good day');
+      expect(fake.requests.last.options.language, 'en');
+    });
+
+    test('speech in another language survives the change', () async {
+      fake.installed = const [serbian, english, croatian];
+      tts.language = 'sr';
+      final lesson = tts.speak(
+        'Good day',
+        options: const SpeechOptions(language: 'en'),
+      );
+      await pumpEventQueue();
+
+      tts.language = 'hr';
+      expect(lesson.isFinished, isFalse);
+      expect(fake.log, isNot(contains('stop')));
+    });
 
     test(
       'an installed voice for the language is left to the platform',

@@ -75,6 +75,11 @@ text is never read out by the wrong language's voice. The language is the
 app's (`tts.language`, kept up to date by `FluentTtsScope`) unless the
 utterance names another.
 
+When the app's language changes while speech in the old one is being spoken
+or is waiting, that speech is stopped: the text belongs to the language the
+app has just left. Speech that named a voice or another language of its own
+carries on, and so does everything when only the region or script changes.
+
 Serbian, Montenegrin, Bosnian and Croatian voices can read each other's
 languages, so on every platform an installed one is used when the exact one
 is missing:
@@ -159,7 +164,8 @@ final utterance = tts.speak(article, startAt: bookmark);
 tts.nextSentence();
 tts.previousSentence();
 tts.seek(offset);                                   // jump anywhere
-tts.changeOptions(const SpeechOptions(rate: 1.5));  // from the current word on
+tts.changeRate(1.5);                                // from the current word on
+tts.changeOptions(const SpeechOptions(rate: 1.5));  // replace all options
 final bookmark = tts.position;                      // where it is now
 
 // A breath between two utterances.

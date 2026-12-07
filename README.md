@@ -225,7 +225,8 @@ await tts.stop();
 tts.nextSentence();
 tts.previousSentence();
 tts.seek(120);                                      // offset in the text
-tts.changeOptions(const SpeechOptions(rate: 1.5));  // from the current word
+tts.changeRate(1.5);                                // from the current word
+tts.changeOptions(const SpeechOptions(rate: 1.5));  // replace all options
 final bookmark = tts.position;
 
 // Voices and languages.

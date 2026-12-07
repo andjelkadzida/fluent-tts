@@ -139,7 +139,11 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
         : '${choices.length} ${_sample.label} voice(s) installed. Press Play.';
   }
 
+  /// Shows another language's text. What is being spoken belongs to the
+  /// language just left, so it is stopped.
   void _selectSample(Sample sample) {
+    if (sample == _sample) return;
+    if (_speaking) _stop();
     setState(() {
       _sample = sample;
       _text.text = sample.text;
@@ -429,7 +433,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
             max: 2.0,
             divisions: 15,
             onChanged: (value) => setState(() => _rate = value),
-            onChangeEnd: (_) => _applyOptions(),
+            onChangeEnd: _tts.changeRate,
           ),
           _LabelledSlider(
             label: 'Volume',
@@ -439,7 +443,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
             max: 1.0,
             divisions: 10,
             onChanged: (value) => setState(() => _volume = value),
-            onChangeEnd: (_) => _applyOptions(),
+            onChangeEnd: _tts.changeVolume,
           ),
           Text(
             'Changes apply when you let go of a slider: speech continues '
