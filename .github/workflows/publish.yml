@@ -78,4 +78,24 @@ jobs:
         if: steps.version.outputs.new == 'true'
         with:
           channel: stable
-          cache:
+          cache: true
+      - name: Analyze, test and validate the package
+        if: steps.version.outputs.new == 'true'
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter pub publish --dry-run
+
+      - name: Tag the commit
+        if: steps.version.outputs.new == 'true'
+        run: |
+          git tag "${{ steps.version.outputs.tag }}"
+          git push origin "${{ steps.version.outputs.tag }}"
+
+  publish:
+    name: Publish
+    if: github.ref_type == 'tag'
+    permissions:
+      id-token: write      # lets pub.dev verify the workflow via OIDC
+    uses: dart-lang/setup-dart/.github/workflows/publish.yml@v1
