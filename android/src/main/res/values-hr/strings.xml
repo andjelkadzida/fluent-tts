@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fluent_tts_play">Reproduciraj</string>
+    <string name="fluent_tts_pause">Pauziraj</string>
+    <string name="fluent_tts_channel">Čitanje naglas</string>
+</resources>

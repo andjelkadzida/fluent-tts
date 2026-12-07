@@ -16,15 +16,17 @@ app's language on iOS, macOS, Android, Web, Windows and Linux.
   - ✅ speak in the app's language automatically
   - ✅ use an installed Serbian, Montenegrin, Bosnian or Croatian voice for any of the four, with Cyrillic converted to Latin
   - ✅ missing-voice dialog in Serbian, Croatian, Bosnian, Montenegrin and English
-  - ✅ next sentence, previous sentence, seek, change speed while speaking
+  - ✅ next sentence, previous sentence, seek
+  - ✅ change speed, volume or pitch while speaking
+  - ✅ default options, set once for every utterance
   - ✅ silence between utterances
   - ✅ is language available
+  - ✅ get the default voice: the voice of the app's language
 - ✅ Android, iOS, macOS, Web & Windows
   - ✅ word events for highlighting (Android 26+; depends on the browser on Web)
-- ✅ Android, iOS, macOS & Web
-  - ✅ get default voice
-- ✅ Android, iOS & macOS
+- ✅ Android, iOS, macOS & Windows
   - ✅ synthesize to file
+- ✅ Android, iOS & macOS
   - ✅ pause and play from headset, Bluetooth and system media controls
 - ✅ Android, macOS & Windows
   - ✅ open the system's voice settings from a button
@@ -54,16 +56,12 @@ Wrap your app once:
 ```dart
 import 'package:fluent_tts/fluent_tts.dart';
 import 'package:fluent_tts/widgets.dart';
-import 'package:material_ui/material_ui.dart';
 
 MaterialApp(home: FluentTtsScope(child: HomePage()));
 ```
 
-`MaterialApp` has to come from `package:material_ui`, which replaces the
-deprecated `package:flutter/material.dart`. An app that still imports the
-old library migrates with `flutter pub add material_ui` and
-`dart fix --apply --code=migrate_design_widgets`. Requires Flutter 3.47 or
-later.
+This works under any app widget: `MaterialApp` from either Material
+library, `CupertinoApp` or `WidgetsApp`. Requires Flutter 3.44 or later.
 
 Speak, from anywhere:
 
@@ -196,8 +194,11 @@ sudo dnf install speech-dispatcher-devel speech-dispatcher  # Fedora
 ```dart
 final tts = FluentTts();
 
-// Speak. Without options, in the app's language.
+// Speak. Without options, in the app's language at normal speed.
 tts.speak('Hello World');
+
+// Options for every utterance that is given none.
+tts.defaults = const SpeechOptions(rate: 1.2);
 
 // Wait until it has been spoken.
 await tts.speak('Hello World').done;
@@ -225,7 +226,9 @@ await tts.stop();
 tts.nextSentence();
 tts.previousSentence();
 tts.seek(120);                                      // offset in the text
-tts.changeRate(1.5);                                // from the current word
+tts.changeRate(rate);       // a slider's value; from the current word on
+tts.changeVolume(volume);
+tts.changePitch(pitch);
 tts.changeOptions(const SpeechOptions(rate: 1.5));  // replace all options
 final bookmark = tts.position;
 
@@ -234,9 +237,10 @@ final allVoices = await tts.voices();
 final languages = await tts.languages();
 final isAvailable = await tts.isLanguageAvailable('sr');
 final status = await tts.languageStatus('sr');  // installed, downloadable, unavailable
-final defaultVoice = await tts.defaultVoice(language: 'hr');
+final defaultVoice = await tts.defaultVoice();   // of the app's language
+final croatian = await tts.defaultVoice(language: 'hr');
 
-// iOS, macOS, Android
+// iOS, macOS, Android, Windows (Windows needs a full path)
 final render = tts.synthesizeToFile('Hello World', 'hello.wav');
 await render.done;
 print(render.filePath);
@@ -304,7 +308,8 @@ Text is never read out by the wrong language's voice.
   to your text.
 - Otherwise the user gets a dialog, in their language, whose button takes
   them to the screen where voices are installed. Nothing opens until they
-  press it.
+  press it. The dialog needs nothing from the app's design library; pass
+  `dialogBuilder` to `FluentTtsScope` to show your own instead.
 
 `FluentTtsScope` does both for you. To handle it yourself:
 

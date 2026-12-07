@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fluent_tts_play">Wiedergeben</string>
+    <string name="fluent_tts_pause">Pausieren</string>
+    <string name="fluent_tts_channel">Vorlesen</string>
+</resources>

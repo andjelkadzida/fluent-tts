@@ -5,8 +5,23 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('the samples cover Croatian and both Serbian scripts', () {
-    expect(Sample.values, hasLength(3));
+    expect(
+      Sample.values,
+      containsAll([
+        Sample.croatian,
+        Sample.serbianLatin,
+        Sample.serbianCyrillic,
+      ]),
+    );
     expect(Sample.serbianCyrillic.language, Sample.serbianLatin.language);
     expect(Sample.serbianCyrillic.text, isNot(Sample.serbianLatin.text));
+  });
+
+  test('every sample has a language and something to read', () {
+    for (final sample in Sample.values) {
+      expect(sample.label, isNotEmpty);
+      expect(sample.language, isNotEmpty);
+      expect(sample.text.trim(), isNotEmpty);
+    }
   });
 }

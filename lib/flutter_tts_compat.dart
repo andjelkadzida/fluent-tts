@@ -13,13 +13,17 @@
 /// import 'package:fluent_tts/flutter_tts_compat.dart';
 /// ```
 ///
-/// and the usual `FlutterTts()` calls keep working: `speak`, `stop`, `pause`,
-/// the `set…` methods, `getVoices`, `getLanguages`, the handlers, queue mode
-/// and `awaitSpeakCompletion`.
+/// and the `FlutterTts()` calls keep working: `speak`, `stop`, `pause`, the
+/// `set…` methods, the `get…` and `is…` queries, the handlers, queue mode,
+/// `awaitSpeakCompletion`, and the iOS audio-category and Android
+/// navigation calls with their enums.
 ///
-/// It covers the commonly used part of that API, not all of it. The iOS
-/// audio-category methods are not here because fluent_tts handles silent
-/// mode and other apps' audio by itself (see `FluentTts.configureAudio`).
+/// Two things differ from flutter_tts. A paused utterance is continued with
+/// [FlutterTts.resume] instead of a second `speak`. And the calls that only
+/// existed to work around platform behaviour (`setSharedInstance`,
+/// `autoStopSharedSession`) are accepted and do nothing, because fluent_tts
+/// handles silent mode and other apps' audio by itself.
+///
 /// New code should use `FluentTts` directly.
 library;
 
@@ -28,6 +32,61 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'fluent_tts.dart';
+
+/// As in flutter_tts.
+typedef ErrorHandler = void Function(dynamic message);
+
+/// As in flutter_tts.
+typedef ProgressHandler =
+    void Function(String text, int start, int end, String word);
+
+/// As in flutter_tts: the platform a [SpeechRateValidRange] is for.
+enum TextToSpeechPlatform { android, ios }
+
+/// As in flutter_tts: the iOS audio session category for
+/// [FlutterTts.setIosAudioCategory].
+enum IosTextToSpeechAudioCategory {
+  ambientSolo,
+  ambient,
+  playback,
+  playAndRecord,
+}
+
+/// As in flutter_tts: the iOS audio session mode for
+/// [FlutterTts.setIosAudioCategory].
+enum IosTextToSpeechAudioMode {
+  defaultMode,
+  gameChat,
+  measurement,
+  moviePlayback,
+  spokenAudio,
+  videoChat,
+  videoRecording,
+  voiceChat,
+  voicePrompt,
+}
+
+/// As in flutter_tts: the iOS audio session options for
+/// [FlutterTts.setIosAudioCategory].
+enum IosTextToSpeechAudioCategoryOptions {
+  mixWithOthers,
+  duckOthers,
+  interruptSpokenAudioAndMixWithOthers,
+  allowBluetooth,
+  allowBluetoothA2DP,
+  allowAirPlay,
+  defaultToSpeaker,
+}
+
+/// As in flutter_tts: the values [FlutterTts.setSpeechRate] accepts.
+class SpeechRateValidRange {
+  SpeechRateValidRange(this.min, this.normal, this.max, this.platform);
+
+  final double min;
+  final double normal;
+  final double max;
+  final TextToSpeechPlatform platform;
+}
 
 /// Mirrors the main class of the `flutter_tts` package on top of
 /// [FluentTts].
@@ -58,8 +117,8 @@ class FlutterTts {
   void Function()? _onCancel;
   void Function()? _onPause;
   void Function()? _onContinue;
-  void Function(dynamic message)? _onError;
-  void Function(String text, int start, int end, String word)? _onProgress;
+  ErrorHandler? _onError;
+  ProgressHandler? _onProgress;
 
   // ------------------------------------------------------------ speaking
 
@@ -142,11 +201,22 @@ class FlutterTts {
   }
 
   /// Selects the voice with this `name` (and `locale`, if given), as
-  /// returned by [getVoices]. Returns 0 if there is no such voice.
+  /// returned by [getVoices], or the voice with this `identifier`. Returns 0
+  /// if there is no such voice.
   Future<dynamic> setVoice(Map<String, String> voice) async {
+    final identifier = voice['identifier'];
     final name = voice['name'];
     final locale = voice['locale'];
-    for (final candidate in await _tts.voices()) {
+    final voices = await _tts.voices();
+    if (identifier != null) {
+      for (final candidate in voices) {
+        if (candidate.id == identifier) {
+          _voice = candidate;
+          return 1;
+        }
+      }
+    }
+    for (final candidate in voices) {
       final nameMatches = candidate.name == name || candidate.id == name;
       if (nameMatches && (locale == null || candidate.locale == locale)) {
         _voice = candidate;
@@ -154,6 +224,12 @@ class FlutterTts {
       }
     }
     return 0;
+  }
+
+  /// Goes back to the default voice of the language.
+  Future<dynamic> clearVoice() async {
+    _voice = null;
+    return 1;
   }
 
   /// 0 replaces what is being spoken, 1 queues behind it.
@@ -181,6 +257,68 @@ class FlutterTts {
   /// Accepted and ignored: fluent_tts always manages the audio session.
   Future<dynamic> setSharedInstance(bool sharedSession) async => 1;
 
+  /// Accepted and ignored: fluent_tts releases the audio session by itself
+  /// whenever speech ends.
+  Future<dynamic> autoStopSharedSession(bool autoStop) async => 1;
+
+  /// Sets the iOS audio session, which fluent_tts then leaves alone. Does
+  /// nothing on other platforms, as in flutter_tts.
+  Future<dynamic> setIosAudioCategory(
+    IosTextToSpeechAudioCategory category,
+    List<IosTextToSpeechAudioCategoryOptions> options, [
+    IosTextToSpeechAudioMode mode = IosTextToSpeechAudioMode.defaultMode,
+  ]) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return null;
+    const categories = <IosTextToSpeechAudioCategory, IosAudioCategory>{
+      IosTextToSpeechAudioCategory.ambientSolo: IosAudioCategory.soloAmbient,
+      IosTextToSpeechAudioCategory.ambient: IosAudioCategory.ambient,
+      IosTextToSpeechAudioCategory.playback: IosAudioCategory.playback,
+      IosTextToSpeechAudioCategory.playAndRecord:
+          IosAudioCategory.playAndRecord,
+    };
+    const modes = <IosTextToSpeechAudioMode, IosAudioMode>{
+      IosTextToSpeechAudioMode.defaultMode: IosAudioMode.standard,
+      IosTextToSpeechAudioMode.gameChat: IosAudioMode.gameChat,
+      IosTextToSpeechAudioMode.measurement: IosAudioMode.measurement,
+      IosTextToSpeechAudioMode.moviePlayback: IosAudioMode.moviePlayback,
+      IosTextToSpeechAudioMode.spokenAudio: IosAudioMode.spokenAudio,
+      IosTextToSpeechAudioMode.videoChat: IosAudioMode.videoChat,
+      IosTextToSpeechAudioMode.videoRecording: IosAudioMode.videoRecording,
+      IosTextToSpeechAudioMode.voiceChat: IosAudioMode.voiceChat,
+      IosTextToSpeechAudioMode.voicePrompt: IosAudioMode.voicePrompt,
+    };
+    const choices =
+        <IosTextToSpeechAudioCategoryOptions, IosAudioOption>{
+          IosTextToSpeechAudioCategoryOptions.mixWithOthers:
+              IosAudioOption.mixWithOthers,
+          IosTextToSpeechAudioCategoryOptions.duckOthers:
+              IosAudioOption.duckOthers,
+          IosTextToSpeechAudioCategoryOptions
+                  .interruptSpokenAudioAndMixWithOthers:
+              IosAudioOption.interruptSpokenAudioAndMixWithOthers,
+          IosTextToSpeechAudioCategoryOptions.allowBluetooth:
+              IosAudioOption.allowBluetooth,
+          IosTextToSpeechAudioCategoryOptions.allowBluetoothA2DP:
+              IosAudioOption.allowBluetoothA2DP,
+          IosTextToSpeechAudioCategoryOptions.allowAirPlay:
+              IosAudioOption.allowAirPlay,
+          IosTextToSpeechAudioCategoryOptions.defaultToSpeaker:
+              IosAudioOption.defaultToSpeaker,
+        };
+    await _tts.configureAudio(
+      iosSession: IosAudioSession(
+        category: categories[category]!,
+        options: {for (final option in options) choices[option]!},
+        mode: modes[mode]!,
+      ),
+    );
+    return 1;
+  }
+
+  /// Routes speech as turn-by-turn navigation guidance (Android).
+  Future<void> setAudioAttributesForNavigation() =>
+      _tts.configureAudio(navigationGuidance: true);
+
   Future<dynamic> setEngine(String engine) async =>
       await _tts.setEngine(engine) ? 1 : 0;
 
@@ -200,8 +338,60 @@ class FlutterTts {
     for (final engine in await _tts.engines()) engine.id,
   ];
 
+  /// Package name of the Android speech engine the system uses by default,
+  /// or null where engines cannot be chosen.
+  Future<dynamic> get getDefaultEngine async {
+    for (final engine in await _tts.engines()) {
+      if (engine.isDefault) return engine.id;
+    }
+    return null;
+  }
+
+  /// The system's default voice as a map with `name` and `locale`, or null
+  /// if there is none.
+  Future<dynamic> get getDefaultVoice async {
+    final voice = await _tts.defaultVoice(language: _language);
+    if (voice == null) return null;
+    return <String, String>{'name': voice.name, 'locale': voice.locale};
+  }
+
   Future<dynamic> isLanguageAvailable(String language) =>
       _tts.isLanguageAvailable(language);
+
+  /// Whether a voice for [language] is on the device and ready, as opposed
+  /// to one that still has to be downloaded.
+  Future<dynamic> isLanguageInstalled(String language) async =>
+      await _tts.languageStatus(language) == LanguageStatus.installed;
+
+  /// [isLanguageInstalled] for each of [languages].
+  Future<dynamic> areLanguagesInstalled(List<String> languages) async =>
+      <String, bool>{
+        for (final language in languages)
+          language:
+              await _tts.languageStatus(language) == LanguageStatus.installed,
+      };
+
+  /// The longest text Android's engine takes in one piece, and null on the
+  /// other platforms. fluent_tts splits longer texts by itself, so there is
+  /// no need to cut text to this length.
+  Future<int?> get getMaxSpeechInputLength async =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android ? 4000 : null;
+
+  /// The values [setSpeechRate] accepts on this platform, on flutter_tts's
+  /// scale.
+  Future<SpeechRateValidRange> get getSpeechRateValidRange async {
+    final apple =
+        !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.iOS ||
+            defaultTargetPlatform == TargetPlatform.macOS);
+    final direct = kIsWeb || defaultTargetPlatform == TargetPlatform.windows;
+    final platform = apple
+        ? TextToSpeechPlatform.ios
+        : TextToSpeechPlatform.android;
+    return direct
+        ? SpeechRateValidRange(0.1, 1.0, 3.0, platform)
+        : SpeechRateValidRange(0.05, 0.5, 1.5, platform);
+  }
 
   // ------------------------------------------------------------ handlers
 
@@ -215,12 +405,9 @@ class FlutterTts {
 
   void setContinueHandler(void Function() callback) => _onContinue = callback;
 
-  void setErrorHandler(void Function(dynamic message) handler) =>
-      _onError = handler;
+  void setErrorHandler(ErrorHandler handler) => _onError = handler;
 
-  void setProgressHandler(
-    void Function(String text, int start, int end, String word) handler,
-  ) => _onProgress = handler;
+  void setProgressHandler(ProgressHandler handler) => _onProgress = handler;
 
   /// Stops listening to speech events. Call when the object is no longer
   /// needed.

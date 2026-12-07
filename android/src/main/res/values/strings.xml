@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The labels of the notification shown while reading in the
+         background. Android picks the set for the device's language. -->
+    <string name="fluent_tts_play">Play</string>
+    <string name="fluent_tts_pause">Pause</string>
+    <string name="fluent_tts_channel">Reading aloud</string>
+</resources>

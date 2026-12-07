@@ -71,6 +71,10 @@ class Utterance {
   /// again, because the platform still holds it with the old ones.
   bool _resendOnResume = false;
 
+  /// Paused before the platform began to speak it: nothing is with the
+  /// platform, and resuming sends it.
+  bool _held = false;
+
   /// Whether the voice for [SpeechOptions.language] has been looked up.
   bool _voiceResolved = false;
 
@@ -216,6 +220,21 @@ class FluentTts {
     }
   }
 
+  /// The options of every utterance that is given none: a plain
+  /// `speak(text)` uses them. They start out as normal speed (`1.0`), normal
+  /// pitch and full volume, in the app's [language].
+  ///
+  /// Set them once, for example from the app's settings, and no call has to
+  /// pass options again:
+  ///
+  /// ```dart
+  /// tts.defaults = const SpeechOptions(rate: 1.2);
+  /// ```
+  ///
+  /// [changeRate], [changeVolume] and [changePitch] keep them up to date, so
+  /// an app whose speed slider calls `changeRate` has nothing to store.
+  SpeechOptions defaults = const SpeechOptions();
+
   /// Whether to open the system's voice settings by itself, without asking,
   /// when an utterance needs a voice that is not installed and there is no
   /// related voice to offer. Off by default: the user should get a button to
@@ -337,7 +356,8 @@ class FluentTts {
   /// waiting is cancelled first. With [QueueMode.add] the text waits its
   /// turn.
   ///
-  /// Without [options] it is spoken in the app's [language].
+  /// Without [options] it is spoken with the [defaults], in the app's
+  /// [language].
   ///
   /// [startAt] skips the beginning: speech starts at that offset in [text],
   /// and word offsets still refer to the whole text.
@@ -355,11 +375,16 @@ class FluentTts {
   /// fit the engine's input limit, and word offsets still refer to [text].
   Utterance speak(
     String text, {
-    SpeechOptions options = const SpeechOptions(),
+    SpeechOptions? options,
     QueueMode mode = QueueMode.flush,
     int startAt = 0,
   }) {
-    final utterance = _create(text, _inAppLanguage(options), null, null);
+    final utterance = _create(
+      text,
+      _inAppLanguage(options ?? defaults),
+      null,
+      null,
+    );
     utterance._offset = min(max(startAt, 0), text.length);
     utterance._position = utterance._offset;
     return _submit(utterance, mode);
@@ -367,26 +392,27 @@ class FluentTts {
 
   /// Renders [text] into an audio file at [path] instead of playing it.
   ///
-  /// Available on iOS, macOS and Android. On web, Windows and Linux the
+  /// Available on iOS, macOS, Android and Windows. On web and Linux the
   /// returned utterance fails with a [TtsException] whose code is
   /// `unsupported`.
   ///
   /// [path] is either a full path, or just a file name such as `clip.wav`.
   /// A bare file name is saved in the app's own files folder (the documents
   /// folder on Apple platforms, the app's external files folder on
-  /// Android); [Utterance.filePath] then tells you where it went.
+  /// Android); [Utterance.filePath] then tells you where it went. Windows
+  /// has no such folder and needs the full path.
   ///
-  /// Use a `.wav` name: Android always writes WAV, and Apple platforms pick
-  /// the container from the extension (`.wav` or `.caf`). The file is ready
-  /// when [Utterance.done] completes. Rendering takes its turn in the same
-  /// queue as speech, so it never cuts an utterance off.
+  /// Use a `.wav` name: Android and Windows always write WAV, and Apple
+  /// platforms pick the container from the extension (`.wav` or `.caf`).
+  /// The file is ready when [Utterance.done] completes. Rendering takes its
+  /// turn in the same queue as speech, so it never cuts an utterance off.
   Utterance synthesizeToFile(
     String text,
     String path, {
-    SpeechOptions options = const SpeechOptions(),
+    SpeechOptions? options,
   }) {
     return _submit(
-      _create(text, _inAppLanguage(options), path, null),
+      _create(text, _inAppLanguage(options ?? defaults), path, null),
       QueueMode.add,
     );
   }
@@ -409,6 +435,12 @@ class FluentTts {
 
   /// Pauses the current utterance. Returns false if nothing could be paused.
   ///
+  /// An utterance that has not begun to sound yet (its voice is still being
+  /// looked up, or the engine is still starting) is held back instead, and
+  /// [resume] speaks it from its beginning. It reports [SpeechPaused] and
+  /// [SpeechResumed] like any other pause, and [SpeechStarted] only once it
+  /// really starts.
+  ///
   /// On Android, which has no native pause, speech resumes from the last
   /// word boundary the engine reported, or from an estimate for engines that
   /// report none. On Linux speech resumes from the start of the sentence it
@@ -425,6 +457,16 @@ class FluentTts {
       _emit(utterance, SpeechPaused(utterance.id));
       return true;
     }
+    if (utterance._isSpeech && !utterance._started) {
+      // The engine has nothing to pause yet, and some refuse and then start
+      // speaking anyway. Take the utterance back; resume() sends it again.
+      utterance._held = true;
+      utterance._segment++; // what was already sent no longer counts
+      _paused = true;
+      _emit(utterance, SpeechPaused(utterance.id));
+      _ignore(_platform.stop());
+      return true;
+    }
     return _platform.pause();
   }
 
@@ -437,6 +479,14 @@ class FluentTts {
       _paused = false;
       _emit(utterance, SpeechResumed(utterance.id));
       _runSilence(utterance);
+      return true;
+    }
+    if (utterance._held) {
+      utterance._held = false;
+      utterance._resendOnResume = false; // it is sent now, as it is
+      _paused = false;
+      _emit(utterance, SpeechResumed(utterance.id));
+      _dispatch(utterance);
       return true;
     }
     if (_paused && utterance._resendOnResume) {
@@ -533,10 +583,11 @@ class FluentTts {
   /// about them, such as the voice, stays as it is.
   ///
   /// This is what a speed slider calls. While paused, the new speed takes
-  /// effect when speech resumes. Utterances spoken later use the options
-  /// given to [speak], as always.
+  /// effect when speech resumes. It also becomes the speed of the
+  /// [defaults], so a later `speak(text)` without options keeps it; an
+  /// utterance that is given options of its own uses those, as always.
   ///
-  /// Returns false if there is no speech to change.
+  /// Returns whether there was speech to change right now.
   bool changeRate(double rate) =>
       _change((options) => options.copyWith(rate: rate));
 
@@ -550,9 +601,11 @@ class FluentTts {
   bool changePitch(double pitch) =>
       _change((options) => options.copyWith(pitch: pitch));
 
-  /// Edits the options of the utterance being spoken and of the speech
-  /// waiting behind it. The voice stays, so nothing is looked up again.
+  /// Edits the [defaults] and the options of the utterance being spoken and
+  /// of the speech waiting behind it. The voice stays, so nothing is looked
+  /// up again.
   bool _change(SpeechOptions Function(SpeechOptions) edit) {
+    defaults = edit(defaults);
     var changed = false;
     for (final waiting in _waiting) {
       if (!waiting._isSpeech) continue;
@@ -601,6 +654,7 @@ class FluentTts {
     utterance._offset = min(max(offset, 0), utterance.text.length);
     utterance._position = utterance._offset;
     utterance._resendOnResume = false;
+    utterance._held = false;
     if (_paused) {
       // A new segment starts speaking straight away.
       _paused = false;

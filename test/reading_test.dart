@@ -163,6 +163,66 @@ void main() {
       expect(tts.position, isNull);
     });
 
+    test('pause before the engine has started holds the utterance', () async {
+      final utterance = tts.speak(text);
+      final seen = <SpeechEvent>[];
+      utterance.events.listen(seen.add);
+      final firstSegment = pid(utterance);
+
+      // Nothing has started yet, so the engine is not asked to pause.
+      expect(await tts.pause(), isTrue);
+      expect(tts.isPaused, isTrue);
+      expect(fake.log, isNot(contains('pause')));
+      expect(fake.log.last, 'stop');
+
+      // The engine starting what it was sent earlier changes nothing.
+      fake.emit(PlatformEventType.started, firstSegment);
+      fake.emit(PlatformEventType.completed, firstSegment);
+      await pumpEventQueue();
+      expect(utterance.isFinished, isFalse);
+      expect(seen.map((event) => event.runtimeType), [SpeechPaused]);
+
+      // Resuming speaks it from the beginning.
+      expect(await tts.resume(), isTrue);
+      expect(tts.isPaused, isFalse);
+      expect(fake.requests, hasLength(2));
+      expect(fake.requests.last.text, text);
+      expect(pid(utterance), isNot(firstSegment));
+
+      fake.emit(PlatformEventType.started, pid(utterance));
+      fake.emit(PlatformEventType.completed, pid(utterance));
+      expect(await utterance.done, SpeechOutcome.completed);
+      await pumpEventQueue();
+      expect(seen.map((event) => event.runtimeType), [
+        SpeechPaused,
+        SpeechResumed,
+        SpeechStarted,
+        SpeechCompleted,
+      ]);
+    });
+
+    test('stop while held cancels and the next speak is normal', () async {
+      final held = tts.speak(text);
+      expect(await tts.pause(), isTrue);
+      await tts.stop();
+      expect(await held.done, SpeechOutcome.cancelled);
+      expect(tts.isPaused, isFalse);
+
+      final next = tts.speak('Again.');
+      expect(fake.requests.last.text, 'Again.');
+      fake.emit(PlatformEventType.started, pid(next));
+      fake.emit(PlatformEventType.completed, pid(next));
+      expect(await next.done, SpeechOutcome.completed);
+    });
+
+    test('pause after the engine has started is left to the engine', () async {
+      final utterance = tts.speak(text);
+      fake.emit(PlatformEventType.started, pid(utterance));
+      expect(await tts.pause(), isTrue);
+      expect(fake.log.last, 'pause');
+      expect(fake.requests, hasLength(1));
+    });
+
     test('seeking a paused utterance continues it', () async {
       final utterance = tts.speak(text);
       fake.emit(PlatformEventType.paused, pid(utterance));
