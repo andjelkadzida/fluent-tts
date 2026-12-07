@@ -13,7 +13,8 @@
   and everything else. A speed slider calls `changeRate` with its value.
 - Changing options while paused no longer starts speech again; the change
   takes effect when speech resumes.
-- Changing the app's language stops speech that is in the old language.
+- Changing the app's language cancels the speech that is in the old
+  language and leaves the rest of the queue alone.
 - `pause()` called before an utterance has begun to sound holds it back, and
   `resume()` speaks it from the beginning. Previously the pause could fail
   and speech started anyway.

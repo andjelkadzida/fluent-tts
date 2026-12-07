@@ -163,6 +163,37 @@ void main() {
       expect(tts.position, isNull);
     });
 
+    test('a change while paused applies when the system resumes too', () async {
+      final utterance = tts.speak('Hello brave new world');
+      final seen = <SpeechEvent>[];
+      utterance.events.listen(seen.add);
+      fake.emit(PlatformEventType.started, pid(utterance));
+      fake.emit(PlatformEventType.word, pid(utterance), start: 6, end: 11);
+      fake.emit(PlatformEventType.paused, pid(utterance));
+      expect(tts.changeRate(2), isTrue);
+
+      // Play is pressed on a headset or in the notification: the platform
+      // resumes by itself, without resume() being called.
+      fake.emit(PlatformEventType.resumed, pid(utterance));
+      expect(tts.isPaused, isFalse);
+      expect(fake.log, isNot(contains('resume')));
+      expect(fake.requests, hasLength(2));
+      expect(fake.requests.last.text, 'brave new world');
+      expect(fake.requests.last.options.rate, 2);
+
+      await pumpEventQueue();
+      expect(seen.whereType<SpeechResumed>(), hasLength(1));
+    });
+
+    test('the system resuming without a change sends nothing again', () {
+      final utterance = tts.speak('Hello brave new world');
+      fake.emit(PlatformEventType.started, pid(utterance));
+      fake.emit(PlatformEventType.paused, pid(utterance));
+      fake.emit(PlatformEventType.resumed, pid(utterance));
+      expect(tts.isPaused, isFalse);
+      expect(fake.requests, hasLength(1));
+    });
+
     test('pause before the engine has started holds the utterance', () async {
       final utterance = tts.speak(text);
       final seen = <SpeechEvent>[];
@@ -335,6 +366,50 @@ void main() {
       await pumpEventQueue();
       expect(fake.requests.last.text, 'Good day');
       expect(fake.requests.last.options.language, 'en');
+    });
+
+    test('only speech in the old language is cancelled', () async {
+      fake.installed = const [serbian, english, croatian];
+      tts.language = 'sr';
+      const inEnglish = SpeechOptions(language: 'en');
+      final lesson = tts.speak('Good day', options: inEnglish);
+      final queuedSerbian = tts.speak('Dobar dan', mode: QueueMode.add);
+      final queuedEnglish = tts.speak(
+        'Good night',
+        options: inEnglish,
+        mode: QueueMode.add,
+      );
+      await pumpEventQueue();
+
+      tts.language = 'hr';
+      expect(await queuedSerbian.done, SpeechOutcome.cancelled);
+      expect(lesson.isFinished, isFalse);
+      expect(queuedEnglish.isFinished, isFalse);
+      expect(fake.log, isNot(contains('stop'))); // the English plays on
+      expect(tts.pendingCount, 2);
+
+      fake.emit(PlatformEventType.completed, pid(lesson));
+      await pumpEventQueue();
+      expect(fake.requests.last.text, 'Good night');
+    });
+
+    test('cancelling the active utterance starts the next one', () async {
+      fake.installed = const [serbian, english, croatian];
+      tts.language = 'sr';
+      final spoken = tts.speak('Dobar dan');
+      final queuedEnglish = tts.speak(
+        'Good night',
+        options: const SpeechOptions(language: 'en'),
+        mode: QueueMode.add,
+      );
+      await pumpEventQueue();
+
+      tts.language = 'hr';
+      expect(await spoken.done, SpeechOutcome.cancelled);
+      expect(fake.log, contains('stop'));
+      await pumpEventQueue();
+      expect(fake.requests.last.text, 'Good night');
+      expect(queuedEnglish.isFinished, isFalse);
     });
 
     test('speech in another language survives the change', () async {
@@ -540,6 +615,29 @@ void main() {
       fake.systemDefaultVoice = 'en2';
       expect(await tts.defaultVoice(language: 'en'), second);
       expect(await tts.defaultVoice(language: 'fr'), isNull);
+    });
+
+    test('defaultVoice is the voice of the app language', () async {
+      fake.installed = const [english, croatian];
+      fake.systemDefaultVoice = english.id; // what the device is set to
+
+      // Without an app language the system's choice is all there is.
+      expect(await tts.defaultVoice(), english);
+
+      tts.language = 'hr-HR';
+      expect(await tts.defaultVoice(), croatian);
+
+      // A script or region no voice is listed under still finds the language.
+      tts.language = 'hr-Latn-BA';
+      expect(await tts.defaultVoice(), croatian);
+
+      // Serbian has no voice here. Croatian would read it, so that is it.
+      tts.language = 'sr';
+      expect(await tts.defaultVoice(), croatian);
+
+      tts.language = 'fr';
+      expect(await tts.defaultVoice(), isNull);
+      expect(await tts.defaultVoice(language: 'en'), english);
     });
 
     test('VoiceFallback.platformDefault sends it without looking', () {

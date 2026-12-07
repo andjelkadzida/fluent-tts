@@ -188,11 +188,12 @@ class FluentTts {
   /// that widget. While it is null, such utterances are left to the
   /// platform's default voice.
   ///
-  /// Changing it to another language while speech in the old one is being
-  /// spoken or is waiting stops speech, as [stop] does: that text belongs to
-  /// the language the app has just left. A change of region or script only
-  /// (`sr-Latn-RS` to `sr-Cyrl-RS`) stops nothing, and neither does speech
-  /// that named a voice or another language of its own.
+  /// Changing it to another language cancels the speech that is in the old
+  /// one, whether it is being spoken or waiting: that text belongs to the
+  /// language the app has just left. Everything else carries on: speech that
+  /// named a voice or another language of its own, silences, and files being
+  /// rendered. A change of region or script only (`sr-Latn-RS` to
+  /// `sr-Cyrl-RS`) cancels nothing.
   String? get language => _language;
   String? _language;
 
@@ -206,17 +207,34 @@ class FluentTts {
     bool inOldLanguage(Utterance utterance) {
       final options = utterance._options;
       final spoken = options.language;
-      return utterance.silence == null &&
+      return utterance._isSpeech &&
           options.voice == null &&
           spoken != null &&
           _baseLanguage(spoken) == left;
     }
 
+    // Only what is in the old language goes; the rest keeps its place.
+    final cancelled = <Utterance>[];
     final active = _active;
-    if ((active != null && inOldLanguage(active)) ||
-        _waiting.any(inOldLanguage)) {
-      _drop();
+    var stopActive = false;
+    if (active != null && inOldLanguage(active)) {
+      stopActive = true;
+      _release();
+      cancelled.add(active);
+    }
+    _waiting.removeWhere((utterance) {
+      if (!inOldLanguage(utterance)) return false;
+      cancelled.add(utterance);
+      return true;
+    });
+    for (final utterance in cancelled) {
+      _close(utterance, SpeechOutcome.cancelled);
+    }
+    if (stopActive) {
+      // The platform is only told to stop when it is speaking one of them;
+      // whatever is next in the queue then takes its turn.
       _ignore(_platform.stop());
+      _pump();
     }
   }
 
@@ -742,17 +760,41 @@ class FluentTts {
     return status;
   }
 
-  /// The voice the system uses when none is named: for [language] if given
-  /// and the platform keeps a default per language (Apple platforms),
-  /// otherwise the overall default. Falls back to the best installed voice
-  /// for [language]. Null if nothing suitable is installed.
+  /// The voice that reads the app's speech when an utterance names none:
+  /// the voice of the app's [language], or of [language] if given.
+  ///
+  /// It is not the voice selected in the device's settings, which may well
+  /// be in another language. Among the installed voices of the language, the
+  /// one the system prefers is returned where the platform says which that
+  /// is (Apple platforms keep one per language), and otherwise the best one.
+  /// When the language has no voice but a related language has (see
+  /// [relatedLanguages]), that voice is returned, because it is the one that
+  /// would speak. Null if nothing suitable is installed.
+  ///
+  /// Only when the app has no [language] and none is given is there nothing
+  /// to go by but the system's own choice, which is then returned.
   Future<Voice?> defaultVoice({String? language}) async {
-    final installed = await voices(language: language);
-    final id = await _platform.defaultVoiceId(language: language);
-    for (final voice in installed) {
+    final wanted = language ?? this.language;
+    var candidates = await voices(language: wanted);
+    if (candidates.isEmpty && wanted != null) {
+      // `sr-Latn-RS` has no voice listed under that exact tag; `sr` has.
+      final base = _baseLanguage(wanted);
+      candidates = await voices(language: base);
+      if (candidates.isEmpty) {
+        final all = await voices();
+        for (final other in relatedLanguages[base] ?? const <String>[]) {
+          for (final voice in all) {
+            if (voice.speaks(other)) return voice;
+          }
+        }
+        return null;
+      }
+    }
+    final id = await _platform.defaultVoiceId(language: wanted);
+    for (final voice in candidates) {
       if (voice.id == id) return voice;
     }
-    return installed.isEmpty ? null : installed.first;
+    return candidates.isEmpty ? null : candidates.first;
   }
 
   /// Takes the user to where voices are installed: the speech engine's
@@ -1129,6 +1171,13 @@ class FluentTts {
       case PlatformEventType.resumed:
         _paused = false;
         _emit(utterance, SpeechResumed(utterance.id));
+        if (utterance._resendOnResume) {
+          // Speech was resumed from outside this class (the notification,
+          // a headset button, the lock screen), so the platform has carried
+          // on with the options it was given before the pause. Send the
+          // rest again with the ones that were set meanwhile.
+          _restart(utterance, utterance._position);
+        }
       case PlatformEventType.completed:
         _finish(utterance, SpeechOutcome.completed);
       case PlatformEventType.cancelled:

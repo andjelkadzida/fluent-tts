@@ -78,10 +78,11 @@ text is never read out by the wrong language's voice. The language is the
 app's (`tts.language`, kept up to date by `FluentTtsScope`) unless the
 utterance names another.
 
-When the app's language changes while speech in the old one is being spoken
-or is waiting, that speech is stopped: the text belongs to the language the
+When the app's language changes, speech in the old language is cancelled,
+whether it is being spoken or waiting: the text belongs to the language the
 app has just left. Speech that named a voice or another language of its own
-carries on, and so does everything when only the region or script changes.
+keeps its place in the queue and carries on, and so does everything when
+only the region or script changes.
 
 Serbian, Montenegrin, Bosnian and Croatian voices can read each other's
 languages, so on every platform an installed one is used when the exact one
@@ -194,6 +195,7 @@ To check before speaking:
 ```dart
 await tts.languageStatus('sr');   // installed, downloadable or unavailable
 await tts.isLanguageAvailable('sr');
+await tts.defaultVoice();         // the voice of the app's language
 await tts.defaultVoice(language: 'hr');
 await tts.voices(language: 'sr', includeNotInstalled: true);
 ```
@@ -512,7 +514,7 @@ The plugin's own tests (`test/fluent_tts_test.dart`) contain a complete fake.
 | Related voice for Serbian, Montenegrin, Bosnian, Croatian | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Open the voice settings from a button | path shown | ✓ | ✓ | path shown | ✓ | path shown |
 | Downloadable-voice detection | – | – | ✓ | – | – | – |
-| Default voice | ✓ | ✓ | ✓ | ✓ | – | – |
+| Default voice (of the app's language) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Save by file name only | ✓ | ✓ | ✓ | – | – | – |
 | Sentence skipping, seeking, silence | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Media buttons | ✓ | ✓ | ✓ | – | – | – |
