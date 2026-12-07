@@ -61,7 +61,7 @@ MaterialApp(home: FluentTtsScope(child: HomePage()));
 ```
 
 This works under any app widget: `MaterialApp` from either Material
-library, `CupertinoApp` or `WidgetsApp`. Requires Flutter 3.44 or later.
+library, `CupertinoApp` or `WidgetsApp`. Requires Flutter 3.47 or later.
 
 Speak, from anywhere:
 

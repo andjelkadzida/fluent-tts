@@ -5,7 +5,7 @@
   any app widget, including a `MaterialApp` from
   `package:flutter/material.dart`. `dialogBuilder` shows the app's own
   dialog instead.
-- **Changed:** requires Flutter 3.44 and Dart 3.12 (was 3.47 and 3.13).
+- Requires Flutter 3.47 and Dart 3.13.
 - `tts.defaults`: the options of every utterance that is given none. Speed
   is `1.0` unless changed.
 - `changeRate`, `changeVolume` and `changePitch` change the speech being

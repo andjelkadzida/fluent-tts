@@ -6,7 +6,7 @@ The complete guide. For a short overview, see the [README](../README.md).
 
 | | Minimum |
 |---|---|
-| Flutter | 3.44 |
+| Flutter | 3.47 |
 | iOS | 13.0 |
 | macOS | 10.15 |
 | Android | API 24 (word events and precise resume need API 26) |
