@@ -19,8 +19,9 @@ Initial release.
   the four reads all four, with Serbian Cyrillic converted to Latin.
 - Missing voices: the utterance fails with `VoiceUnavailableException`
   instead of being read by an unrelated voice. A built-in dialog in Serbian,
-  Croatian, Bosnian, Montenegrin and English offers a button to the system's
-  voice settings.
+  Croatian, Bosnian, Montenegrin and English offers a voice-settings button
+  on Android, macOS and Windows, and shows installation instructions
+  elsewhere.
 - Audio on iOS and Android: audible in silent mode, lowers or mixes with
   other apps' audio, pauses for phone calls, reports when the volume is at
   zero, optional background reading and media controls.
