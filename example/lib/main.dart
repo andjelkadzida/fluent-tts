@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:fluent_tts/fluent_tts.dart';
 import 'package:fluent_tts/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() => runApp(
@@ -12,119 +14,22 @@ void main() => runApp(
   ),
 );
 
-/// The texts to test with. Croatian, Serbian in Latin script and Serbian in
-/// Cyrillic come first: each of them ends with the letters that only exist
-/// in these languages, which is where a wrong voice gives itself away.
+/// Languages and scripts available in assets/sample_texts.json.
 enum Sample {
-  croatian(
-    'Hrvatski',
-    'hr-HR',
-    'Dobar dan! Ovo je provjera hrvatskog glasa. '
-        'Brzina, glasnoća i pauza trebaju raditi kako treba. '
-        'Jutros smo krenuli u šetnju uz rijeku, dok se grad polako budio. '
-        'Na tržnici smo kupili svježe voće, kruh i cvijeće za stol. '
-        'Poslije ručka posjetit ćemo knjižnicu i odabrati novu knjigu. '
-        'Ovaj duži tekst daje dovoljno vremena za promjenu brzine čitanja, '
-        'zaustavljanje govora i nastavak od iste riječi. '
-        'Poslušajte kako glas izgovara pitanja: kamo idemo sutra? '
-        'Ako bude sunčano, ponijet ćemo vodu i provesti dan u prirodi. '
-        'Na kraju pažljivo poslušajte ove riječi: '
-        'Čaša, šuma, žaba, đak i ćup.',
-  ),
-  serbianLatin(
-    'Srpski',
-    'sr-RS',
-    'Dobar dan! Ovo je provera srpskog glasa. '
-        'Brzina, jačina zvuka i pauza treba da rade kako treba. '
-        'Jutros smo krenuli u šetnju pored reke, dok se grad polako budio. '
-        'Na pijaci smo kupili sveže voće, hleb i cveće za sto. '
-        'Posle ručka posetićemo biblioteku i izabrati novu knjigu. '
-        'Ovaj duži tekst daje dovoljno vremena za promenu brzine čitanja, '
-        'zaustavljanje govora i nastavak od iste reči. '
-        'Poslušajte kako glas izgovara pitanja: kuda idemo sutra? '
-        'Ako bude sunčano, ponećemo vodu i provesti dan u prirodi. '
-        'Na kraju pažljivo poslušajte ove reči: '
-        'Čaša, šuma, žaba, đak i ćup.',
-  ),
-  serbianCyrillic(
-    'Српски',
-    'sr-RS',
-    'Добар дан! Ово је провера српског гласа. '
-        'Брзина, јачина звука и пауза треба да раде како треба. '
-        'Јутрос смо кренули у шетњу поред реке, док се град полако будио. '
-        'На пијаци смо купили свеже воће, хлеб и цвеће за сто. '
-        'После ручка посетићемо библиотеку и изабрати нову књигу. '
-        'Овај дужи текст даје довољно времена за промену брзине читања, '
-        'заустављање говора и наставак од исте речи. '
-        'Послушајте како глас изговара питања: куда идемо сутра? '
-        'Ако буде сунчано, понећемо воду и провести дан у природи. '
-        'На крају пажљиво послушајте ове речи: '
-        'Чаша, шума, жаба, ђак и ћуп.',
-  ),
-  macedonian(
-    'Македонски',
-    'mk-MK',
-    'Добар ден! Ова е тест на македонскиот глас. '
-        'Брзина, јачина и пауза треба да работат како што се очекува. '
-        'Утрово тргнавме на прошетка покрај реката, додека градот се будеше. '
-        'На пазарот купивме свежо овошје, леб и цвеќе за масата. '
-        'По ручекот ќе ја посетиме библиотеката и ќе избереме нова книга. '
-        'Овој подолг текст остава доволно време за промена на брзината, '
-        'запирање на говорот и продолжување од истиот збор. '
-        'Слушнете како гласот поставува прашање: каде ќе одиме утре? '
-        'Ако биде сончево, ќе земеме вода и ќе го поминеме денот во природа. '
-        'На крајот споредете го изговорот на кратките и долгите реченици.',
-  ),
-  english(
-    'English',
-    'en-US',
-    'Good afternoon! This is a test of the English voice. '
-        'Speed, volume, pause and stop should work as expected. '
-        'This morning we walked beside the river while the town slowly woke up. '
-        'At the market we bought fresh fruit, bread and flowers for the table. '
-        'After lunch we will visit the library and choose a new book. '
-        'This longer passage leaves enough time to change the reading speed, '
-        'stop the speech and continue from the same word. '
-        'Listen to how the voice asks a question: where shall we go tomorrow? '
-        'If it is sunny, we will bring water and spend the day outdoors. '
-        'Finally, compare the rhythm of the short and long sentences.',
-  ),
-  german(
-    'Deutsch',
-    'de-DE',
-    'Guten Tag! Dies ist ein Test der deutschen Stimme. '
-        'Geschwindigkeit, Lautstärke und Pause sollten wie erwartet funktionieren. '
-        'Heute Morgen gingen wir am Fluss spazieren, während die Stadt erwachte. '
-        'Auf dem Markt kauften wir frisches Obst, Brot und Blumen für den Tisch. '
-        'Nach dem Mittagessen besuchen wir die Bibliothek und wählen ein Buch aus. '
-        'Dieser längere Text lässt genug Zeit, die Lesegeschwindigkeit zu ändern, '
-        'die Sprache anzuhalten und beim gleichen Wort fortzufahren. '
-        'Hören Sie, wie die Stimme eine Frage stellt: Wohin gehen wir morgen? '
-        'Wenn die Sonne scheint, nehmen wir Wasser mit und bleiben im Freien. '
-        'Vergleichen Sie zum Schluss den Rhythmus der kurzen und langen Sätze.',
-  ),
-  italian(
-    'Italiano',
-    'it-IT',
-    'Buongiorno! Questo è un test della voce italiana. '
-        'Velocità, volume e pausa dovrebbero funzionare come previsto. '
-        'Questa mattina abbiamo passeggiato lungo il fiume mentre la città si svegliava. '
-        'Al mercato abbiamo comprato frutta fresca, pane e fiori per la tavola. '
-        'Dopo pranzo visiteremo la biblioteca e sceglieremo un nuovo libro. '
-        'Questo testo più lungo lascia il tempo di cambiare la velocità di lettura, '
-        'interrompere la voce e riprendere dalla stessa parola. '
-        'Ascoltate come la voce pone una domanda: dove andremo domani? '
-        'Se ci sarà il sole, porteremo acqua e passeremo la giornata fuori. '
-        'Infine, confrontate il ritmo delle frasi brevi e di quelle lunghe.',
-  );
+  croatian('Hrvatski', 'hr-HR'),
+  serbianLatin('Srpski', 'sr-RS'),
+  serbianCyrillic('Српски', 'sr-RS'),
+  macedonian('Македонски', 'mk-MK'),
+  english('English', 'en-US'),
+  german('Deutsch', 'de-DE'),
+  italian('Italiano', 'it-IT');
 
-  const Sample(this.label, this.language, this.text);
+  const Sample(this.label, this.language);
 
   final String label;
 
   /// Language tag the text is spoken in.
   final String language;
-  final String text;
 }
 
 class LanguageTestPage extends StatefulWidget {
@@ -136,7 +41,9 @@ class LanguageTestPage extends StatefulWidget {
 
 class _LanguageTestPageState extends State<LanguageTestPage> {
   final _tts = FluentTts();
-  final _text = TextEditingController(text: Sample.croatian.text);
+  final _text = TextEditingController();
+  Map<Sample, String>? _sampleTexts;
+  String? _sampleTextError;
 
   Sample _sample = Sample.croatian;
   List<Voice> _allVoices = const [];
@@ -187,7 +94,36 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
   @override
   void initState() {
     super.initState();
+    _loadSampleTexts();
     _loadVoices();
+  }
+
+  Future<void> _loadSampleTexts() async {
+    try {
+      final data = jsonDecode(
+        await rootBundle.loadString('assets/sample_texts.json'),
+      );
+      if (data is! Map<String, dynamic>) {
+        throw const FormatException('Expected a map of sample texts.');
+      }
+      final texts = <Sample, String>{};
+      for (final sample in Sample.values) {
+        final text = data[sample.name];
+        if (text is! String || text.trim().isEmpty) {
+          throw FormatException('Missing text for ${sample.label}.');
+        }
+        texts[sample] = text;
+      }
+      if (!mounted) return;
+      setState(() {
+        _sampleTexts = texts;
+        _text.text = texts[_sample]!;
+      });
+    } on FlutterError catch (e) {
+      if (mounted) setState(() => _sampleTextError = e.message);
+    } on FormatException catch (e) {
+      if (mounted) setState(() => _sampleTextError = e.message);
+    }
   }
 
   Future<void> _loadVoices({bool refresh = false}) async {
@@ -222,7 +158,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
     if (_speaking || _measuring) _stop();
     setState(() {
       _sample = sample;
-      _text.text = sample.text;
+      _text.text = _sampleTexts![sample]!;
       _pickVoice();
     });
   }
@@ -637,6 +573,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
     final theme = Theme.of(context);
     final choices = _choices;
     final reading = _speaking && !_paused;
+    final textReady = _sampleTexts != null;
 
     return [
       // Language. Chips wrap onto as many lines as the width needs, which a
@@ -649,7 +586,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
             ChoiceChip(
               label: Text(sample.label),
               selected: sample == _sample,
-              onSelected: (_) => _selectSample(sample),
+              onSelected: textReady ? (_) => _selectSample(sample) : null,
             ),
         ],
       ),
@@ -657,6 +594,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
       TextField(
         key: GlobalObjectKey(_text),
         controller: _text,
+        enabled: textReady,
         minLines: 3,
         maxLines: 6,
         decoration: const InputDecoration(
@@ -757,7 +695,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           FilledButton.icon(
-            onPressed: _measuring ? null : _play,
+            onPressed: _measuring || !textReady ? null : _play,
             icon: const Icon(Icons.play_arrow),
             label: const Text('Play'),
           ),
@@ -782,7 +720,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
             icon: const Icon(Icons.skip_next),
           ),
           TextButton(
-            onPressed: _measuring ? null : _measureSpeed,
+            onPressed: _measuring || !textReady ? null : _measureSpeed,
             child: Text(
               _measuring
                   ? 'Measuring…'
@@ -804,7 +742,14 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
         : theme.textTheme.titleMedium;
 
     return [
-      Text(_status, style: theme.textTheme.labelLarge),
+      Text(
+        _sampleTextError != null
+            ? 'Could not load example texts: $_sampleTextError'
+            : _sampleTexts == null
+            ? 'Loading example texts…'
+            : _status,
+        style: theme.textTheme.labelLarge,
+      ),
       const SizedBox(height: 8),
       if (word == null)
         Text(_spoken, style: textStyle)

@@ -1,11 +1,23 @@
+import 'dart:convert';
+
 import 'package:fluent_tts/fluent_tts.dart';
 import 'package:fluent_tts_example/main.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../test/fake_tts.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Map<String, String> sampleTexts;
+
+  setUpAll(() async {
+    sampleTexts = Map<String, String>.from(
+      jsonDecode(await rootBundle.loadString('assets/sample_texts.json')),
+    );
+  });
+
   test('the samples cover Croatian and both Serbian scripts', () {
     expect(
       Sample.values,
@@ -16,16 +28,23 @@ void main() {
       ]),
     );
     expect(Sample.serbianCyrillic.language, Sample.serbianLatin.language);
-    expect(Sample.serbianCyrillic.text, isNot(Sample.serbianLatin.text));
+    expect(
+      sampleTexts[Sample.serbianCyrillic.name],
+      isNot(sampleTexts[Sample.serbianLatin.name]),
+    );
   });
 
   test('every sample has a language and a longer passage to read', () {
+    expect(
+      sampleTexts.keys,
+      unorderedEquals(Sample.values.map((sample) => sample.name)),
+    );
     for (final sample in Sample.values) {
       expect(sample.label, isNotEmpty);
       expect(sample.language, isNotEmpty);
       expect(
-        sample.text.trim().split(RegExp(r'\s+')).length,
-        greaterThanOrEqualTo(90),
+        sampleTexts[sample.name]!.trim().split(RegExp(r'\s+')).length,
+        greaterThanOrEqualTo(350),
         reason: sample.label,
       );
     }
@@ -42,13 +61,23 @@ void main() {
 
     tearDown(FluentTts.resetForTesting);
 
+    Future<void> settle(WidgetTester tester) async {
+      await tester.pump();
+      await tester.runAsync(() => pumpEventQueue());
+      await tester.pumpAndSettle();
+    }
+
     Future<void> openPage(WidgetTester tester) async {
       tester.view.physicalSize = const Size(1200, 1000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(const MaterialApp(home: LanguageTestPage()));
-      await tester.pumpAndSettle();
+      await settle(tester);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        sampleTexts[Sample.croatian.name],
+      );
     }
 
     Slider speedBar(WidgetTester tester) =>
@@ -58,12 +87,12 @@ void main() {
       final slider = speedBar(tester);
       slider.onChanged!(rate);
       slider.onChangeEnd!(rate);
-      await tester.pumpAndSettle();
+      await settle(tester);
     }
 
     Future<void> startMeasurement(WidgetTester tester) async {
       await tester.tap(find.textContaining('Measure speed at'));
-      await tester.pumpAndSettle();
+      await settle(tester);
     }
 
     for (final rate in [0.5, 1.0, 2.0]) {
@@ -74,7 +103,7 @@ void main() {
 
         final request = fake.requests.single;
         expect(request.options.rate, rate);
-        expect(request.text, Sample.croatian.text);
+        expect(request.text, sampleTexts[Sample.croatian.name]);
         fake.emit(PlatformEventType.started, request.id);
         await tester.pump();
         // The measurement uses a real stopwatch, not the widget test clock.
@@ -82,7 +111,7 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 20)),
         );
         fake.emit(PlatformEventType.completed, request.id);
-        await tester.pumpAndSettle();
+        await settle(tester);
 
         expect(fake.requests, hasLength(1));
         expect(
@@ -106,21 +135,21 @@ void main() {
       await tester.pump();
 
       speedBar(tester).onChanged!(1.5);
-      await tester.pumpAndSettle();
+      await settle(tester);
       expect(fake.requests, hasLength(1));
 
       speedBar(tester).onChangeEnd!(1.5);
-      await tester.pumpAndSettle();
+      await settle(tester);
       expect(fake.requests, hasLength(2));
       expect(fake.requests.last.options.rate, 1.5);
       expect(fake.requests.last.text, first.text);
 
       fake.emit(PlatformEventType.completed, first.id);
-      await tester.pumpAndSettle();
+      await settle(tester);
       expect(find.text('Measuring…'), findsOneWidget);
 
       await tester.tap(find.text('Stop'));
-      await tester.pumpAndSettle();
+      await settle(tester);
       expect(fake.requests, hasLength(2));
       expect(find.text('Measurement stopped.'), findsOneWidget);
     });
@@ -131,12 +160,12 @@ void main() {
       await startMeasurement(tester);
 
       await tester.tap(find.text('English'));
-      await tester.pumpAndSettle();
+      await settle(tester);
       expect(fake.requests, hasLength(1));
       expect(find.text('Measuring…'), findsNothing);
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        Sample.english.text,
+        sampleTexts[Sample.english.name],
       );
     });
 

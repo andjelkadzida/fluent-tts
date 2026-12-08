@@ -31,6 +31,7 @@ jobs:
         working-directory: example
         run: |
           flutter pub get
+          flutter analyze
           flutter test
       - name: Summarize line coverage
         run: |
@@ -68,6 +69,7 @@ jobs:
         working-directory: example
         run: |
           flutter pub get
+          flutter analyze
           flutter test
 
   build:
