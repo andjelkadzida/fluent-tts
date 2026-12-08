@@ -12,9 +12,9 @@ void main() => runApp(
   ),
 );
 
-/// The three things worth testing: Croatian, Serbian in Latin script and
-/// Serbian in Cyrillic. Each sample ends with the letters that only exist in
-/// these languages, which is where a wrong voice gives itself away.
+/// The texts to test with. Croatian, Serbian in Latin script and Serbian in
+/// Cyrillic come first: each of them ends with the letters that only exist
+/// in these languages, which is where a wrong voice gives itself away.
 enum Sample {
   croatian(
     'Hrvatski',
@@ -42,6 +42,12 @@ enum Sample {
     'mk-MK',
     'Добар ден! Ова е тест на македонскиот глас. '
         'Брзина, јачина и пауза треба да работат како што се очекува.',
+  ),
+  english(
+    'English',
+    'en-US',
+    'Good afternoon! This is a test of the English voice. '
+        'Speed, volume, pause and stop should work as expected.',
   ),
   german(
     'Deutsch',
@@ -88,6 +94,21 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
 
   bool _speaking = false;
   bool _paused = false;
+
+  /// True while "Measure speed" is running.
+  bool _measuring = false;
+
+  /// The speed of the measured run in progress, once the measurement has
+  /// reached the run at the speed bar's speed. Null during the reference run.
+  double? _measuredRate;
+
+  /// The user ended the measurement: Stop, or another language. Kept apart
+  /// from [_measureAgain] so that ending it can never start another run.
+  bool _measureCancelled = false;
+
+  /// The speed bar was let go at another speed during the measured run,
+  /// which therefore starts over at the new speed.
+  bool _measureAgain = false;
   String _status = 'Loading voices…';
   String _spoken = '';
   SpeechWord? _word;
@@ -143,7 +164,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
   /// language just left, so it is stopped.
   void _selectSample(Sample sample) {
     if (sample == _sample) return;
-    if (_speaking) _stop();
+    if (_speaking || _measuring) _stop();
     setState(() {
       _sample = sample;
       _text.text = sample.text;
@@ -263,6 +284,8 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
   }
 
   Future<void> _stop() async {
+    // Set before anything is awaited: this ends a measurement for good.
+    if (_measuring) _measureCancelled = true;
     try {
       await _tts.stop();
     } on TtsException catch (e) {
@@ -286,12 +309,48 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
     });
   }
 
-  /// Speaks the current text at normal speed and at the slider's speed, and
-  /// shows how much faster the second one really was.
+  /// The speed bar was let go at [rate].
+  void _onRateChosen(double rate) {
+    if (!_measuring) {
+      // Speech continues from the current word at the new speed.
+      _tts.changeRate(rate);
+      return;
+    }
+    // A measurement follows the speed bar. The reference run at 1.0× is left
+    // alone; the run at the bar's speed starts over at the new speed.
+    final measured = _measuredRate;
+    if (measured != null && measured != rate) _restartMeasuredRun();
+  }
+
+  /// Cuts the measured run short so that [_measureSpeed] starts it over at
+  /// the speed the bar shows now. Unlike [_stop], this does not end the
+  /// measurement.
+  Future<void> _restartMeasuredRun() async {
+    _measureAgain = true;
+    try {
+      await _tts.stop();
+    } on TtsException catch (e) {
+      // The run could not be cut short. It is still measured again once it
+      // has finished, because [_measureAgain] stays set.
+      if (mounted) setState(() => _status = e.message);
+    }
+  }
+
+  /// Reads the text at normal speed and at the speed bar's speed, and shows
+  /// how much faster the second one really was.
+  ///
+  /// The measurement stays in step with the speed bar: the speed is taken
+  /// from the bar at the moment its run starts, and letting the bar go at
+  /// another speed during that run starts the run over at the new speed.
+  ///
+  /// Stop and a change of language end it. Nothing but the speed bar being
+  /// let go ever starts another run.
   Future<void> _measureSpeed() async {
+    if (_measuring) return;
     final text = _text.text;
     final base = _options;
 
+    // How long the text takes at [rate], or null if it was stopped.
     Future<Duration?> time(double rate) async {
       final utterance = _tts.speak(text, options: base.copyWith(rate: rate));
       final watch = Stopwatch();
@@ -306,29 +365,79 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
       return measured ? watch.elapsed : null;
     }
 
-    final asked = _rate;
+    String times(double rate) => '${rate.toStringAsFixed(1)}×';
+    String seconds(Duration time) =>
+        '${(time.inMilliseconds / 1000).toStringAsFixed(1)} s';
+
     _events?.cancel();
     setState(() {
+      _measuring = true;
+      _measuredRate = null;
+      _measureCancelled = false;
+      _measureAgain = false;
       _word = null;
       _spoken = text;
       _speaking = false;
       _paused = false;
-      _status = 'Measuring at 1.0×…';
+      _status = 'Measuring at 1.0× for reference…';
     });
+
+    var status = 'Measurement stopped.';
     try {
       final normal = await time(1.0);
-      if (!mounted || normal == null) return;
-      setState(() => _status = 'Measuring at ${asked.toStringAsFixed(1)}×…');
-      final changed = await time(asked);
-      if (!mounted || changed == null) return;
-      final measured = normal.inMilliseconds / changed.inMilliseconds;
-      setState(() {
-        _status =
-            'Asked for ${asked.toStringAsFixed(1)}×, '
-            'measured ${measured.toStringAsFixed(2)}×';
-      });
+      if (!mounted) return;
+      if (normal == null) return;
+
+      var asked = _rate;
+      Duration? changed;
+      while (true) {
+        if (_measureCancelled) return;
+        _measureAgain = false;
+        // Read the bar now, not when the button was pressed.
+        asked = _rate;
+        if ((asked - 1.0).abs() < 0.05) {
+          changed = normal; // the bar is at the reference speed itself
+          break;
+        }
+        final rate = asked;
+        setState(() {
+          _measuredRate = rate;
+          _status = 'Measuring at ${times(rate)}, the speed on the bar…';
+        });
+        changed = await time(rate);
+        if (!mounted || _measureCancelled) return;
+        // Only the bar being let go at another speed starts the run over.
+        // A drag that is still in progress does not, and neither does a
+        // run that ended for any other reason.
+        if (!_measureAgain) break;
+      }
+      // Stopped from outside the app, for example by a headset button.
+      if (changed == null) return;
+
+      if (identical(changed, normal)) {
+        status =
+            'The speed bar is at 1.0×, the reference speed: '
+            'the text takes ${seconds(normal)}. Move the bar to compare.';
+      } else {
+        final measured = normal.inMilliseconds / changed.inMilliseconds;
+        status =
+            'Speed bar at ${times(asked)}: measured '
+            '${measured.toStringAsFixed(2)}× '
+            '(${seconds(normal)} at 1.0×, ${seconds(changed)} at '
+            '${times(asked)})';
+      }
     } on TtsException catch (e) {
-      if (mounted) setState(() => _status = e.message);
+      status = e.message;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _measuring = false;
+          _measuredRate = null;
+          _measureCancelled = false;
+          _measureAgain = false;
+          _status = status;
+        });
+      }
     }
   }
 
@@ -340,181 +449,346 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
     super.dispose();
   }
 
+  // Sizes at which the layout changes.
+  static const double _wideFrom = 840; // tablets in landscape, desktops
+  static const double _landscapeFrom = 560; // a phone turned on its side
+  static const double _pinReadoutFrom = 420; // height needed to pin the text
+  static const double _columnWidth = 640; // comfortable width of one column
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final choices = _choices;
-    final word = _word;
-    final reading = _speaking && !_paused;
-
     return Scaffold(
       appBar: AppBar(title: const Text('fluent_tts · hrvatski / srpski')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          SegmentedButton<Sample>(
-            segments: [
-              for (final sample in Sample.values)
-                ButtonSegment<Sample>(value: sample, label: Text(sample.label)),
-            ],
-            selected: {_sample},
-            onSelectionChanged: (selection) => _selectSample(selection.first),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _text,
-            maxLines: 4,
-            decoration: const InputDecoration(
-              labelText: 'Text',
-              border: OutlineInputBorder(),
+      // SafeArea keeps everything clear of notches and system bars, which
+      // sit on the sides in landscape and at the top and bottom in portrait.
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final height = constraints.maxHeight;
+            final padding = EdgeInsets.all(
+              width < 600 || height < 600 ? 16 : 24,
+            );
+
+            // The space decides, not the device: a desktop window, a tablet
+            // in split screen and a rotated phone are all handled alike.
+            final landscape = width > height;
+            if (width >= _wideFrom || (landscape && width >= _landscapeFrom)) {
+              return _buildSideBySide(
+                context,
+                padding,
+                large: width >= _wideFrom,
+              );
+            }
+            if (height >= _pinReadoutFrom) {
+              return _buildStacked(context, padding, height);
+            }
+            return _buildSingleScroll(context, padding);
+          },
+        ),
+      ),
+    );
+  }
+
+  /// Landscape and wide windows: the controls on the left and what is being
+  /// read on the right. Each side scrolls on its own, so the text stays in
+  /// view while the controls are used, however little height there is.
+  Widget _buildSideBySide(
+    BuildContext context,
+    EdgeInsets padding, {
+    required bool large,
+  }) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1200),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 5,
+              child: ListView(
+                padding: padding,
+                children: _buildControls(context),
+              ),
+            ),
+            const VerticalDivider(width: 1),
+            Expanded(
+              flex: 4,
+              child: ListView(
+                padding: padding,
+                children: _buildReadout(context, large: large),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Portrait: the controls scroll in the upper part, and what is being read
+  /// is pinned below them, so the marked word is visible without scrolling.
+  /// The pinned part takes what its text needs, up to a third of the height.
+  Widget _buildStacked(
+    BuildContext context,
+    EdgeInsets padding,
+    double height,
+  ) {
+    final theme = Theme.of(context);
+    return Column(
+      children: [
+        Expanded(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: _columnWidth),
+              child: ListView(
+                padding: padding,
+                children: _buildControls(context),
+              ),
             ),
           ),
-          const SizedBox(height: 16),
-
-          // Voice
-          Row(
-            children: [
-              Expanded(
-                child: DropdownButton<Voice?>(
-                  isExpanded: true,
-                  value: _voice,
-                  items: [
-                    DropdownMenuItem<Voice?>(
-                      value: null,
-                      child: Text('Automatic (${_sample.language})'),
-                    ),
-                    for (final voice in choices)
-                      DropdownMenuItem<Voice?>(
-                        value: voice,
-                        child: Text(
-                          voice.quality == VoiceQuality.standard
-                              ? '${voice.name} · ${voice.locale}'
-                              : '${voice.name} · ${voice.locale} · '
-                                    '${voice.quality.name}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: (voice) {
-                    setState(() => _voice = voice);
-                    _applyOptions();
-                  },
-                ),
-              ),
-              IconButton(
-                tooltip: 'Reload the voice list',
-                onPressed: () => _loadVoices(refresh: true),
-                icon: const Icon(Icons.refresh),
-              ),
-              IconButton(
-                tooltip: 'Open the system voice settings',
-                onPressed: _openVoiceSettings,
-                icon: const Icon(Icons.settings_voice),
-              ),
-            ],
-          ),
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            title: const Text('Show voices of all languages'),
-            value: _showAllVoices,
-            onChanged: (value) => setState(() {
-              _showAllVoices = value ?? false;
-              _pickVoice();
-            }),
-          ),
-
-          // Speed and volume
-          _LabelledSlider(
-            label: 'Speed',
-            valueLabel: '${_rate.toStringAsFixed(1)}×',
-            value: _rate,
-            min: 0.5,
-            max: 2.0,
-            divisions: 15,
-            onChanged: (value) => setState(() => _rate = value),
-            onChangeEnd: _tts.changeRate,
-          ),
-          _LabelledSlider(
-            label: 'Volume',
-            valueLabel: '${(_volume * 100).round()}%',
-            value: _volume,
-            min: 0.0,
-            max: 1.0,
-            divisions: 10,
-            onChanged: (value) => setState(() => _volume = value),
-            onChangeEnd: _tts.changeVolume,
-          ),
-          Text(
-            'Changes apply when you let go of a slider: speech continues '
-            'from the current word with the new setting.',
-            style: theme.textTheme.bodySmall,
-          ),
-          const SizedBox(height: 16),
-
-          // Controls
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              FilledButton.icon(
-                onPressed: _play,
-                icon: const Icon(Icons.play_arrow),
-                label: const Text('Play'),
-              ),
-              OutlinedButton.icon(
-                onPressed: reading ? _pause : null,
-                icon: const Icon(Icons.pause),
-                label: const Text('Pause'),
-              ),
-              OutlinedButton.icon(
-                onPressed: _speaking ? _stop : null,
-                icon: const Icon(Icons.stop),
-                label: const Text('Stop'),
-              ),
-              IconButton.outlined(
-                tooltip: 'Previous sentence',
-                onPressed: _speaking ? _tts.previousSentence : null,
-                icon: const Icon(Icons.skip_previous),
-              ),
-              IconButton.outlined(
-                tooltip: 'Next sentence',
-                onPressed: _speaking ? _tts.nextSentence : null,
-                icon: const Icon(Icons.skip_next),
-              ),
-              TextButton(
-                onPressed: _measureSpeed,
-                child: const Text('Measure speed'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-
-          // Status and the text being spoken, with the current word marked
-          Text(_status, style: theme.textTheme.labelLarge),
-          const SizedBox(height: 8),
-          if (word == null)
-            Text(_spoken, style: theme.textTheme.titleMedium)
-          else
-            Text.rich(
-              TextSpan(
-                style: theme.textTheme.titleMedium,
-                children: [
-                  TextSpan(text: _spoken.substring(0, word.start)),
-                  TextSpan(
-                    text: word.word,
-                    style: TextStyle(
-                      backgroundColor: theme.colorScheme.primaryContainer,
+        ),
+        const Divider(height: 1),
+        Material(
+          color: theme.colorScheme.surfaceContainerLow,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: height / 3),
+            child: SingleChildScrollView(
+              padding: padding,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: _columnWidth),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: _buildReadout(context, large: false),
                     ),
                   ),
-                  TextSpan(text: _spoken.substring(word.end)),
-                ],
+                ),
               ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Too little room for two parts, for example a small phone with the
+  /// keyboard open: everything in one scrolling column.
+  Widget _buildSingleScroll(BuildContext context, EdgeInsets padding) {
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _columnWidth),
+        child: ListView(
+          padding: padding,
+          children: [
+            ..._buildControls(context),
+            const SizedBox(height: 20),
+            ..._buildReadout(context, large: false),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Everything the user sets and presses: language, text, voice, speed,
+  /// volume and the transport buttons.
+  List<Widget> _buildControls(BuildContext context) {
+    final theme = Theme.of(context);
+    final choices = _choices;
+    final reading = _speaking && !_paused;
+
+    return [
+      // Language. Chips wrap onto as many lines as the width needs, which a
+      // segmented button cannot do.
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final sample in Sample.values)
+            ChoiceChip(
+              label: Text(sample.label),
+              selected: sample == _sample,
+              onSelected: (_) => _selectSample(sample),
             ),
         ],
       ),
-    );
+      const SizedBox(height: 16),
+      TextField(
+        key: GlobalObjectKey(_text),
+        controller: _text,
+        minLines: 3,
+        maxLines: 6,
+        decoration: const InputDecoration(
+          labelText: 'Text',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      const SizedBox(height: 16),
+
+      // Voice
+      Row(
+        children: [
+          Expanded(
+            child: DropdownButton<Voice?>(
+              isExpanded: true,
+              value: _voice,
+              items: [
+                DropdownMenuItem<Voice?>(
+                  value: null,
+                  child: Text(
+                    'Automatic (${_sample.language})',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                for (final voice in choices)
+                  DropdownMenuItem<Voice?>(
+                    value: voice,
+                    child: Text(
+                      voice.quality == VoiceQuality.standard
+                          ? '${voice.name} · ${voice.locale}'
+                          : '${voice.name} · ${voice.locale} · '
+                                '${voice.quality.name}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (voice) {
+                setState(() => _voice = voice);
+                _applyOptions();
+              },
+            ),
+          ),
+          IconButton(
+            tooltip: 'Reload the voice list',
+            onPressed: () => _loadVoices(refresh: true),
+            icon: const Icon(Icons.refresh),
+          ),
+          IconButton(
+            tooltip: 'Open the system voice settings',
+            onPressed: _openVoiceSettings,
+            icon: const Icon(Icons.settings_voice),
+          ),
+        ],
+      ),
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        title: const Text('Show voices of all languages'),
+        value: _showAllVoices,
+        onChanged: (value) => setState(() {
+          _showAllVoices = value ?? false;
+          _pickVoice();
+        }),
+      ),
+
+      // Speed and volume
+      _LabelledSlider(
+        label: 'Speed',
+        valueLabel: '${_rate.toStringAsFixed(1)}×',
+        value: _rate,
+        min: 0.5,
+        max: 2.0,
+        divisions: 15,
+        onChanged: (value) => setState(() => _rate = value),
+        onChangeEnd: _onRateChosen,
+      ),
+      _LabelledSlider(
+        label: 'Volume',
+        valueLabel: '${(_volume * 100).round()}%',
+        value: _volume,
+        min: 0.0,
+        max: 1.0,
+        divisions: 10,
+        onChanged: (value) => setState(() => _volume = value),
+        onChangeEnd: _tts.changeVolume,
+      ),
+      Text(
+        'Changes apply when you let go of a slider: speech continues '
+        'from the current word with the new setting.',
+        style: theme.textTheme.bodySmall,
+      ),
+      const SizedBox(height: 16),
+
+      // Transport. The buttons wrap when they do not fit on one line.
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          FilledButton.icon(
+            onPressed: _measuring ? null : _play,
+            icon: const Icon(Icons.play_arrow),
+            label: const Text('Play'),
+          ),
+          OutlinedButton.icon(
+            onPressed: reading ? _pause : null,
+            icon: const Icon(Icons.pause),
+            label: const Text('Pause'),
+          ),
+          OutlinedButton.icon(
+            onPressed: _speaking || _measuring ? _stop : null,
+            icon: const Icon(Icons.stop),
+            label: const Text('Stop'),
+          ),
+          IconButton.outlined(
+            tooltip: 'Previous sentence',
+            onPressed: _speaking ? _tts.previousSentence : null,
+            icon: const Icon(Icons.skip_previous),
+          ),
+          IconButton.outlined(
+            tooltip: 'Next sentence',
+            onPressed: _speaking ? _tts.nextSentence : null,
+            icon: const Icon(Icons.skip_next),
+          ),
+          TextButton(
+            onPressed: _measuring ? null : _measureSpeed,
+            child: Text(
+              _measuring
+                  ? 'Measuring…'
+                  : 'Measure speed at ${_rate.toStringAsFixed(1)}×',
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  /// The status line and the text being spoken, with the current word
+  /// marked. [large] is for wide windows, where it has a roomy pane to itself.
+  List<Widget> _buildReadout(BuildContext context, {required bool large}) {
+    final theme = Theme.of(context);
+    final word = _word;
+    final textStyle = large
+        ? theme.textTheme.headlineSmall
+        : theme.textTheme.titleMedium;
+
+    return [
+      Text(_status, style: theme.textTheme.labelLarge),
+      const SizedBox(height: 8),
+      if (word == null)
+        Text(_spoken, style: textStyle)
+      else
+        Text.rich(
+          TextSpan(
+            style: textStyle,
+            children: [
+              TextSpan(text: _spoken.substring(0, word.start)),
+              TextSpan(
+                text: word.word,
+                style: TextStyle(
+                  backgroundColor: theme.colorScheme.primaryContainer,
+                ),
+              ),
+              TextSpan(text: _spoken.substring(word.end)),
+            ],
+          ),
+        ),
+    ];
   }
 }
 
@@ -541,22 +815,42 @@ class _LabelledSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        SizedBox(width: 64, child: Text(label)),
-        Expanded(
-          child: Slider(
-            value: value,
-            min: min,
-            max: max,
-            divisions: divisions,
-            label: valueLabel,
-            onChanged: onChanged,
-            onChangeEnd: onChangeEnd,
-          ),
-        ),
-        SizedBox(width: 48, child: Text(valueLabel, textAlign: TextAlign.end)),
-      ],
+    final slider = Slider(
+      value: value,
+      min: min,
+      max: max,
+      divisions: divisions,
+      label: valueLabel,
+      onChanged: onChanged,
+      onChangeEnd: onChangeEnd,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Very narrow, or with large text: the label and value go above the
+        // slider, so the slider keeps the full width.
+        if (constraints.maxWidth < 320) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [Text(label), Text(valueLabel)],
+              ),
+              slider,
+            ],
+          );
+        }
+        return Row(
+          children: [
+            SizedBox(width: 64, child: Text(label)),
+            Expanded(child: slider),
+            SizedBox(
+              width: 48,
+              child: Text(valueLabel, textAlign: TextAlign.end),
+            ),
+          ],
+        );
+      },
     );
   }
 }
