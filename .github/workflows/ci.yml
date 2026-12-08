@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   test:
-    name: Analyze and test
+    name: Analyze and test (latest stable)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -26,11 +26,43 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter analyze
+      - run: flutter test --coverage
+      - name: Summarize line coverage
+        run: |
+          awk -F: '
+            /^LF:/ { total += $2 }
+            /^LH:/ { hit += $2 }
+            END {
+              if (total == 0) {
+                print "Coverage data is empty." > "/dev/stderr"
+                exit 1
+              }
+              printf "### Unit-test line coverage\n\n%.1f%% (%d of %d lines)\n", 100 * hit / total, hit, total
+            }
+          ' coverage/lcov.info >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flutter-unit-coverage
+          path: coverage/lcov.info
+          if-no-files-found: error
+
+  test-minimum:
+    name: Analyze and test (Flutter 3.47.0)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.0"
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
       - run: flutter test
 
   build:
     name: Build ${{ matrix.target }}
-    needs: test
+    needs: [test, test-minimum]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -99,10 +131,9 @@ jobs:
 
   publish-check:
     name: Publish dry run
-    needs: test
+    needs: [test, test-minimum]
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -114,10 +145,9 @@ jobs:
 
   integration-linux:
     name: Integration tests (Linux)
-    needs: test
+    needs: [test, test-minimum]
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
