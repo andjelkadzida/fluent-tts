@@ -21,6 +21,14 @@ enum Sample {
     'hr-HR',
     'Dobar dan! Ovo je provjera hrvatskog glasa. '
         'Brzina, glasnoća i pauza trebaju raditi kako treba. '
+        'Jutros smo krenuli u šetnju uz rijeku, dok se grad polako budio. '
+        'Na tržnici smo kupili svježe voće, kruh i cvijeće za stol. '
+        'Poslije ručka posjetit ćemo knjižnicu i odabrati novu knjigu. '
+        'Ovaj duži tekst daje dovoljno vremena za promjenu brzine čitanja, '
+        'zaustavljanje govora i nastavak od iste riječi. '
+        'Poslušajte kako glas izgovara pitanja: kamo idemo sutra? '
+        'Ako bude sunčano, ponijet ćemo vodu i provesti dan u prirodi. '
+        'Na kraju pažljivo poslušajte ove riječi: '
         'Čaša, šuma, žaba, đak i ćup.',
   ),
   serbianLatin(
@@ -28,6 +36,14 @@ enum Sample {
     'sr-RS',
     'Dobar dan! Ovo je provera srpskog glasa. '
         'Brzina, jačina zvuka i pauza treba da rade kako treba. '
+        'Jutros smo krenuli u šetnju pored reke, dok se grad polako budio. '
+        'Na pijaci smo kupili sveže voće, hleb i cveće za sto. '
+        'Posle ručka posetićemo biblioteku i izabrati novu knjigu. '
+        'Ovaj duži tekst daje dovoljno vremena za promenu brzine čitanja, '
+        'zaustavljanje govora i nastavak od iste reči. '
+        'Poslušajte kako glas izgovara pitanja: kuda idemo sutra? '
+        'Ako bude sunčano, ponećemo vodu i provesti dan u prirodi. '
+        'Na kraju pažljivo poslušajte ove reči: '
         'Čaša, šuma, žaba, đak i ćup.',
   ),
   serbianCyrillic(
@@ -35,31 +51,71 @@ enum Sample {
     'sr-RS',
     'Добар дан! Ово је провера српског гласа. '
         'Брзина, јачина звука и пауза треба да раде како треба. '
+        'Јутрос смо кренули у шетњу поред реке, док се град полако будио. '
+        'На пијаци смо купили свеже воће, хлеб и цвеће за сто. '
+        'После ручка посетићемо библиотеку и изабрати нову књигу. '
+        'Овај дужи текст даје довољно времена за промену брзине читања, '
+        'заустављање говора и наставак од исте речи. '
+        'Послушајте како глас изговара питања: куда идемо сутра? '
+        'Ако буде сунчано, понећемо воду и провести дан у природи. '
+        'На крају пажљиво послушајте ове речи: '
         'Чаша, шума, жаба, ђак и ћуп.',
   ),
   macedonian(
     'Македонски',
     'mk-MK',
     'Добар ден! Ова е тест на македонскиот глас. '
-        'Брзина, јачина и пауза треба да работат како што се очекува.',
+        'Брзина, јачина и пауза треба да работат како што се очекува. '
+        'Утрово тргнавме на прошетка покрај реката, додека градот се будеше. '
+        'На пазарот купивме свежо овошје, леб и цвеќе за масата. '
+        'По ручекот ќе ја посетиме библиотеката и ќе избереме нова книга. '
+        'Овој подолг текст остава доволно време за промена на брзината, '
+        'запирање на говорот и продолжување од истиот збор. '
+        'Слушнете како гласот поставува прашање: каде ќе одиме утре? '
+        'Ако биде сончево, ќе земеме вода и ќе го поминеме денот во природа. '
+        'На крајот споредете го изговорот на кратките и долгите реченици.',
   ),
   english(
     'English',
     'en-US',
     'Good afternoon! This is a test of the English voice. '
-        'Speed, volume, pause and stop should work as expected.',
+        'Speed, volume, pause and stop should work as expected. '
+        'This morning we walked beside the river while the town slowly woke up. '
+        'At the market we bought fresh fruit, bread and flowers for the table. '
+        'After lunch we will visit the library and choose a new book. '
+        'This longer passage leaves enough time to change the reading speed, '
+        'stop the speech and continue from the same word. '
+        'Listen to how the voice asks a question: where shall we go tomorrow? '
+        'If it is sunny, we will bring water and spend the day outdoors. '
+        'Finally, compare the rhythm of the short and long sentences.',
   ),
   german(
     'Deutsch',
     'de-DE',
     'Guten Tag! Dies ist ein Test der deutschen Stimme. '
-        'Geschwindigkeit, Lautstärke und Pause sollten wie erwartet funktionieren.',
+        'Geschwindigkeit, Lautstärke und Pause sollten wie erwartet funktionieren. '
+        'Heute Morgen gingen wir am Fluss spazieren, während die Stadt erwachte. '
+        'Auf dem Markt kauften wir frisches Obst, Brot und Blumen für den Tisch. '
+        'Nach dem Mittagessen besuchen wir die Bibliothek und wählen ein Buch aus. '
+        'Dieser längere Text lässt genug Zeit, die Lesegeschwindigkeit zu ändern, '
+        'die Sprache anzuhalten und beim gleichen Wort fortzufahren. '
+        'Hören Sie, wie die Stimme eine Frage stellt: Wohin gehen wir morgen? '
+        'Wenn die Sonne scheint, nehmen wir Wasser mit und bleiben im Freien. '
+        'Vergleichen Sie zum Schluss den Rhythmus der kurzen und langen Sätze.',
   ),
   italian(
     'Italiano',
     'it-IT',
     'Buongiorno! Questo è un test della voce italiana. '
-        'Velocità, volume e pausa dovrebbero funzionare come previsto.',
+        'Velocità, volume e pausa dovrebbero funzionare come previsto. '
+        'Questa mattina abbiamo passeggiato lungo il fiume mentre la città si svegliava. '
+        'Al mercato abbiamo comprato frutta fresca, pane e fiori per la tavola. '
+        'Dopo pranzo visiteremo la biblioteca e sceglieremo un nuovo libro. '
+        'Questo testo più lungo lascia il tempo di cambiare la velocità di lettura, '
+        'interrompere la voce e riprendere dalla stessa parola. '
+        'Ascoltate come la voce pone una domanda: dove andremo domani? '
+        'Se ci sarà il sole, porteremo acqua e passeremo la giornata fuori. '
+        'Infine, confrontate il ritmo delle frasi brevi e di quelle lunghe.',
   );
 
   const Sample(this.label, this.language, this.text);
@@ -98,8 +154,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
   /// True while "Measure speed" is running.
   bool _measuring = false;
 
-  /// The speed of the measured run in progress, once the measurement has
-  /// reached the run at the speed bar's speed. Null during the reference run.
+  /// The speed of the measured run in progress.
   double? _measuredRate;
 
   /// The user ended the measurement: Stop, or another language. Kept apart
@@ -316,8 +371,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
       _tts.changeRate(rate);
       return;
     }
-    // A measurement follows the speed bar. The reference run at 1.0× is left
-    // alone; the run at the bar's speed starts over at the new speed.
+    // A measurement starts over at the new speed to time the whole text.
     final measured = _measuredRate;
     if (measured != null && measured != rate) _restartMeasuredRun();
   }
@@ -336,8 +390,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
     }
   }
 
-  /// Reads the text at normal speed and at the speed bar's speed, and shows
-  /// how much faster the second one really was.
+  /// Reads the text only at the speed bar's speed and shows how long it took.
   ///
   /// The measurement stays in step with the speed bar: the speed is taken
   /// from the bar at the moment its run starts, and letting the bar go at
@@ -357,12 +410,16 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
       final events = utterance.events.listen((event) {
         if (event is SpeechStarted) watch.start();
       });
-      final outcome = await utterance.done;
-      watch.stop();
-      await events.cancel();
-      final measured =
-          outcome == SpeechOutcome.completed && watch.elapsedMilliseconds > 0;
-      return measured ? watch.elapsed : null;
+      try {
+        final outcome = await utterance.done;
+        watch.stop();
+        final measured =
+            outcome == SpeechOutcome.completed && watch.elapsedMilliseconds > 0;
+        return measured ? watch.elapsed : null;
+      } finally {
+        watch.stop();
+        await events.cancel();
+      }
     }
 
     String times(double rate) => '${rate.toStringAsFixed(1)}×';
@@ -379,52 +436,31 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
       _spoken = text;
       _speaking = false;
       _paused = false;
-      _status = 'Measuring at 1.0× for reference…';
+      _status = 'Starting measurement…';
     });
 
     var status = 'Measurement stopped.';
     try {
-      final normal = await time(1.0);
-      if (!mounted) return;
-      if (normal == null) return;
-
-      var asked = _rate;
-      Duration? changed;
       while (true) {
         if (_measureCancelled) return;
         _measureAgain = false;
         // Read the bar now, not when the button was pressed.
-        asked = _rate;
-        if ((asked - 1.0).abs() < 0.05) {
-          changed = normal; // the bar is at the reference speed itself
-          break;
-        }
-        final rate = asked;
+        final rate = _rate;
         setState(() {
           _measuredRate = rate;
           _status = 'Measuring at ${times(rate)}, the speed on the bar…';
         });
-        changed = await time(rate);
+        final elapsed = await time(rate);
         if (!mounted || _measureCancelled) return;
         // Only the bar being let go at another speed starts the run over.
         // A drag that is still in progress does not, and neither does a
         // run that ended for any other reason.
-        if (!_measureAgain) break;
-      }
-      // Stopped from outside the app, for example by a headset button.
-      if (changed == null) return;
-
-      if (identical(changed, normal)) {
-        status =
-            'The speed bar is at 1.0×, the reference speed: '
-            'the text takes ${seconds(normal)}. Move the bar to compare.';
-      } else {
-        final measured = normal.inMilliseconds / changed.inMilliseconds;
-        status =
-            'Speed bar at ${times(asked)}: measured '
-            '${measured.toStringAsFixed(2)}× '
-            '(${seconds(normal)} at 1.0×, ${seconds(changed)} at '
-            '${times(asked)})';
+        if (_measureAgain) continue;
+        if (elapsed != null) {
+          status =
+              'Speed bar at ${times(rate)}: text took ${seconds(elapsed)}.';
+        }
+        break;
       }
     } on TtsException catch (e) {
       status = e.message;
