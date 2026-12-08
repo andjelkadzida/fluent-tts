@@ -27,6 +27,12 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test --coverage
+      - name: Test example
+        working-directory: example
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
       - name: Summarize line coverage
         run: |
           awk -F: '
@@ -59,6 +65,12 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      - name: Test example
+        working-directory: example
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
 
   build:
     name: Build ${{ matrix.target }}

@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:fluent_tts/fluent_tts.dart';
 import 'package:fluent_tts/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() => runApp(
@@ -12,63 +14,22 @@ void main() => runApp(
   ),
 );
 
-/// The texts to test with. Croatian, Serbian in Latin script and Serbian in
-/// Cyrillic come first: each of them ends with the letters that only exist
-/// in these languages, which is where a wrong voice gives itself away.
+/// Languages and scripts available in assets/sample_texts.json.
 enum Sample {
-  croatian(
-    'Hrvatski',
-    'hr-HR',
-    'Dobar dan! Ovo je provjera hrvatskog glasa. '
-        'Brzina, glasnoća i pauza trebaju raditi kako treba. '
-        'Čaša, šuma, žaba, đak i ćup.',
-  ),
-  serbianLatin(
-    'Srpski',
-    'sr-RS',
-    'Dobar dan! Ovo je provera srpskog glasa. '
-        'Brzina, jačina zvuka i pauza treba da rade kako treba. '
-        'Čaša, šuma, žaba, đak i ćup.',
-  ),
-  serbianCyrillic(
-    'Српски',
-    'sr-RS',
-    'Добар дан! Ово је провера српског гласа. '
-        'Брзина, јачина звука и пауза треба да раде како треба. '
-        'Чаша, шума, жаба, ђак и ћуп.',
-  ),
-  macedonian(
-    'Македонски',
-    'mk-MK',
-    'Добар ден! Ова е тест на македонскиот глас. '
-        'Брзина, јачина и пауза треба да работат како што се очекува.',
-  ),
-  english(
-    'English',
-    'en-US',
-    'Good afternoon! This is a test of the English voice. '
-        'Speed, volume, pause and stop should work as expected.',
-  ),
-  german(
-    'Deutsch',
-    'de-DE',
-    'Guten Tag! Dies ist ein Test der deutschen Stimme. '
-        'Geschwindigkeit, Lautstärke und Pause sollten wie erwartet funktionieren.',
-  ),
-  italian(
-    'Italiano',
-    'it-IT',
-    'Buongiorno! Questo è un test della voce italiana. '
-        'Velocità, volume e pausa dovrebbero funzionare come previsto.',
-  );
+  croatian('Hrvatski', 'hr-HR'),
+  serbianLatin('Srpski', 'sr-RS'),
+  serbianCyrillic('Српски', 'sr-RS'),
+  macedonian('Македонски', 'mk-MK'),
+  english('English', 'en-US'),
+  german('Deutsch', 'de-DE'),
+  italian('Italiano', 'it-IT');
 
-  const Sample(this.label, this.language, this.text);
+  const Sample(this.label, this.language);
 
   final String label;
 
   /// Language tag the text is spoken in.
   final String language;
-  final String text;
 }
 
 class LanguageTestPage extends StatefulWidget {
@@ -80,7 +41,9 @@ class LanguageTestPage extends StatefulWidget {
 
 class _LanguageTestPageState extends State<LanguageTestPage> {
   final _tts = FluentTts();
-  final _text = TextEditingController(text: Sample.croatian.text);
+  final _text = TextEditingController();
+  Map<Sample, String>? _sampleTexts;
+  String? _sampleTextError;
 
   Sample _sample = Sample.croatian;
   List<Voice> _allVoices = const [];
@@ -98,8 +61,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
   /// True while "Measure speed" is running.
   bool _measuring = false;
 
-  /// The speed of the measured run in progress, once the measurement has
-  /// reached the run at the speed bar's speed. Null during the reference run.
+  /// The speed of the measured run in progress.
   double? _measuredRate;
 
   /// The user ended the measurement: Stop, or another language. Kept apart
@@ -132,7 +94,36 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
   @override
   void initState() {
     super.initState();
+    _loadSampleTexts();
     _loadVoices();
+  }
+
+  Future<void> _loadSampleTexts() async {
+    try {
+      final data = jsonDecode(
+        await rootBundle.loadString('assets/sample_texts.json'),
+      );
+      if (data is! Map<String, dynamic>) {
+        throw const FormatException('Expected a map of sample texts.');
+      }
+      final texts = <Sample, String>{};
+      for (final sample in Sample.values) {
+        final text = data[sample.name];
+        if (text is! String || text.trim().isEmpty) {
+          throw FormatException('Missing text for ${sample.label}.');
+        }
+        texts[sample] = text;
+      }
+      if (!mounted) return;
+      setState(() {
+        _sampleTexts = texts;
+        _text.text = texts[_sample]!;
+      });
+    } on FlutterError catch (e) {
+      if (mounted) setState(() => _sampleTextError = e.message);
+    } on FormatException catch (e) {
+      if (mounted) setState(() => _sampleTextError = e.message);
+    }
   }
 
   Future<void> _loadVoices({bool refresh = false}) async {
@@ -167,7 +158,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
     if (_speaking || _measuring) _stop();
     setState(() {
       _sample = sample;
-      _text.text = sample.text;
+      _text.text = _sampleTexts![sample]!;
       _pickVoice();
     });
   }
@@ -316,8 +307,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
       _tts.changeRate(rate);
       return;
     }
-    // A measurement follows the speed bar. The reference run at 1.0× is left
-    // alone; the run at the bar's speed starts over at the new speed.
+    // A measurement starts over at the new speed to time the whole text.
     final measured = _measuredRate;
     if (measured != null && measured != rate) _restartMeasuredRun();
   }
@@ -336,8 +326,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
     }
   }
 
-  /// Reads the text at normal speed and at the speed bar's speed, and shows
-  /// how much faster the second one really was.
+  /// Reads the text only at the speed bar's speed and shows how long it took.
   ///
   /// The measurement stays in step with the speed bar: the speed is taken
   /// from the bar at the moment its run starts, and letting the bar go at
@@ -357,12 +346,16 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
       final events = utterance.events.listen((event) {
         if (event is SpeechStarted) watch.start();
       });
-      final outcome = await utterance.done;
-      watch.stop();
-      await events.cancel();
-      final measured =
-          outcome == SpeechOutcome.completed && watch.elapsedMilliseconds > 0;
-      return measured ? watch.elapsed : null;
+      try {
+        final outcome = await utterance.done;
+        watch.stop();
+        final measured =
+            outcome == SpeechOutcome.completed && watch.elapsedMilliseconds > 0;
+        return measured ? watch.elapsed : null;
+      } finally {
+        watch.stop();
+        await events.cancel();
+      }
     }
 
     String times(double rate) => '${rate.toStringAsFixed(1)}×';
@@ -379,52 +372,31 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
       _spoken = text;
       _speaking = false;
       _paused = false;
-      _status = 'Measuring at 1.0× for reference…';
+      _status = 'Starting measurement…';
     });
 
     var status = 'Measurement stopped.';
     try {
-      final normal = await time(1.0);
-      if (!mounted) return;
-      if (normal == null) return;
-
-      var asked = _rate;
-      Duration? changed;
       while (true) {
         if (_measureCancelled) return;
         _measureAgain = false;
         // Read the bar now, not when the button was pressed.
-        asked = _rate;
-        if ((asked - 1.0).abs() < 0.05) {
-          changed = normal; // the bar is at the reference speed itself
-          break;
-        }
-        final rate = asked;
+        final rate = _rate;
         setState(() {
           _measuredRate = rate;
           _status = 'Measuring at ${times(rate)}, the speed on the bar…';
         });
-        changed = await time(rate);
+        final elapsed = await time(rate);
         if (!mounted || _measureCancelled) return;
         // Only the bar being let go at another speed starts the run over.
         // A drag that is still in progress does not, and neither does a
         // run that ended for any other reason.
-        if (!_measureAgain) break;
-      }
-      // Stopped from outside the app, for example by a headset button.
-      if (changed == null) return;
-
-      if (identical(changed, normal)) {
-        status =
-            'The speed bar is at 1.0×, the reference speed: '
-            'the text takes ${seconds(normal)}. Move the bar to compare.';
-      } else {
-        final measured = normal.inMilliseconds / changed.inMilliseconds;
-        status =
-            'Speed bar at ${times(asked)}: measured '
-            '${measured.toStringAsFixed(2)}× '
-            '(${seconds(normal)} at 1.0×, ${seconds(changed)} at '
-            '${times(asked)})';
+        if (_measureAgain) continue;
+        if (elapsed != null) {
+          status =
+              'Speed bar at ${times(rate)}: text took ${seconds(elapsed)}.';
+        }
+        break;
       }
     } on TtsException catch (e) {
       status = e.message;
@@ -601,6 +573,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
     final theme = Theme.of(context);
     final choices = _choices;
     final reading = _speaking && !_paused;
+    final textReady = _sampleTexts != null;
 
     return [
       // Language. Chips wrap onto as many lines as the width needs, which a
@@ -613,7 +586,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
             ChoiceChip(
               label: Text(sample.label),
               selected: sample == _sample,
-              onSelected: (_) => _selectSample(sample),
+              onSelected: textReady ? (_) => _selectSample(sample) : null,
             ),
         ],
       ),
@@ -621,6 +594,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
       TextField(
         key: GlobalObjectKey(_text),
         controller: _text,
+        enabled: textReady,
         minLines: 3,
         maxLines: 6,
         decoration: const InputDecoration(
@@ -721,7 +695,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           FilledButton.icon(
-            onPressed: _measuring ? null : _play,
+            onPressed: _measuring || !textReady ? null : _play,
             icon: const Icon(Icons.play_arrow),
             label: const Text('Play'),
           ),
@@ -746,7 +720,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
             icon: const Icon(Icons.skip_next),
           ),
           TextButton(
-            onPressed: _measuring ? null : _measureSpeed,
+            onPressed: _measuring || !textReady ? null : _measureSpeed,
             child: Text(
               _measuring
                   ? 'Measuring…'
@@ -768,7 +742,14 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
         : theme.textTheme.titleMedium;
 
     return [
-      Text(_status, style: theme.textTheme.labelLarge),
+      Text(
+        _sampleTextError != null
+            ? 'Could not load example texts: $_sampleTextError'
+            : _sampleTexts == null
+            ? 'Loading example texts…'
+            : _status,
+        style: theme.textTheme.labelLarge,
+      ),
       const SizedBox(height: 8),
       if (word == null)
         Text(_spoken, style: textStyle)
