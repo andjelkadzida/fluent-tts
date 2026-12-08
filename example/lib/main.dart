@@ -619,6 +619,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
       ),
       const SizedBox(height: 16),
       TextField(
+        key: GlobalObjectKey(_text),
         controller: _text,
         minLines: 3,
         maxLines: 6,
