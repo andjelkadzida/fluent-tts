@@ -43,6 +43,11 @@ enum Sample {
     'Добар ден! Ова е тест на македонскиот глас. '
         'Брзина, јачина и пауза треба да работат како што се очекува.',
   ),
+  english(
+    'English',
+    'en-US',
+    'Good afternoon! This is a test of english voice. Speed, volume, pause and stop should be working properly'
+  ),
   german(
     'Deutsch',
     'de-DE',
@@ -88,6 +93,13 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
 
   bool _speaking = false;
   bool _paused = false;
+
+  /// True while "Measure speed" is running.
+  bool _measuring = false;
+
+  /// The speed of the measured run in progress, once the measurement has
+  /// reached the run at the speed bar's speed. Null during the reference run.
+  double? _measuredRate;
   String _status = 'Loading voices…';
   String _spoken = '';
   SpeechWord? _word;
@@ -143,7 +155,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
   /// language just left, so it is stopped.
   void _selectSample(Sample sample) {
     if (sample == _sample) return;
-    if (_speaking) _stop();
+    if (_speaking || _measuring) _stop();
     setState(() {
       _sample = sample;
       _text.text = sample.text;
@@ -286,12 +298,33 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
     });
   }
 
-  /// Speaks the current text at normal speed and at the slider's speed, and
-  /// shows how much faster the second one really was.
+  /// The speed bar was let go at [rate].
+  void _onRateChosen(double rate) {
+    if (!_measuring) {
+      // Speech continues from the current word at the new speed.
+      _tts.changeRate(rate);
+      return;
+    }
+    // A measurement follows the speed bar. The reference run at 1.0× is left
+    // alone; the run at the bar's speed is cut short here and starts over at
+    // the new speed (see [_measureSpeed]).
+    final measured = _measuredRate;
+    if (measured != null && measured != rate) _tts.stop();
+  }
+
+  /// Reads the text at normal speed and at the speed bar's speed, and shows
+  /// how much faster the second one really was.
+  ///
+  /// The measurement stays in step with the speed bar: the speed is taken
+  /// from the bar at the moment its run starts, and moving the bar during
+  /// that run starts the run over at the new speed. The result therefore
+  /// always belongs to the speed the bar shows.
   Future<void> _measureSpeed() async {
+    if (_measuring) return;
     final text = _text.text;
     final base = _options;
 
+    // How long the text takes at [rate], or null if it was stopped.
     Future<Duration?> time(double rate) async {
       final utterance = _tts.speak(text, options: base.copyWith(rate: rate));
       final watch = Stopwatch();
@@ -306,29 +339,70 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
       return measured ? watch.elapsed : null;
     }
 
-    final asked = _rate;
+    String times(double rate) => '${rate.toStringAsFixed(1)}×';
+    String seconds(Duration time) =>
+        '${(time.inMilliseconds / 1000).toStringAsFixed(1)} s';
+
     _events?.cancel();
     setState(() {
+      _measuring = true;
+      _measuredRate = null;
       _word = null;
       _spoken = text;
       _speaking = false;
       _paused = false;
-      _status = 'Measuring at 1.0×…';
+      _status = 'Measuring at 1.0× for reference…';
     });
+
+    var status = 'Measurement stopped.';
     try {
       final normal = await time(1.0);
-      if (!mounted || normal == null) return;
-      setState(() => _status = 'Measuring at ${asked.toStringAsFixed(1)}×…');
-      final changed = await time(asked);
-      if (!mounted || changed == null) return;
-      final measured = normal.inMilliseconds / changed.inMilliseconds;
-      setState(() {
-        _status =
-            'Asked for ${asked.toStringAsFixed(1)}×, '
-            'measured ${measured.toStringAsFixed(2)}×';
-      });
+      if (!mounted) return;
+      if (normal == null) return;
+
+      var asked = _rate;
+      Duration? changed;
+      do {
+        // Read the bar now, not when the button was pressed.
+        asked = _rate;
+        if ((asked - 1.0).abs() < 0.05) {
+          changed = normal; // the bar is at the reference speed itself
+          break;
+        }
+        final rate = asked;
+        setState(() {
+          _measuredRate = rate;
+          _status = 'Measuring at ${times(rate)}, the speed on the bar…';
+        });
+        changed = await time(rate);
+        if (!mounted) return;
+        // If the bar was moved meanwhile, that run was cut short: measure
+        // again at the speed it shows now.
+      } while (_rate != asked);
+      if (changed == null) return;
+
+      if (identical(changed, normal)) {
+        status =
+            'The speed bar is at 1.0×, the reference speed: '
+            'the text takes ${seconds(normal)}. Move the bar to compare.';
+      } else {
+        final measured = normal.inMilliseconds / changed.inMilliseconds;
+        status =
+            'Speed bar at ${times(asked)}: measured '
+            '${measured.toStringAsFixed(2)}× '
+            '(${seconds(normal)} at 1.0×, ${seconds(changed)} at '
+            '${times(asked)})';
+      }
     } on TtsException catch (e) {
-      if (mounted) setState(() => _status = e.message);
+      status = e.message;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _measuring = false;
+          _measuredRate = null;
+          _status = status;
+        });
+      }
     }
   }
 
@@ -433,7 +507,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
             max: 2.0,
             divisions: 15,
             onChanged: (value) => setState(() => _rate = value),
-            onChangeEnd: _tts.changeRate,
+            onChangeEnd: _onRateChosen,
           ),
           _LabelledSlider(
             label: 'Volume',
@@ -459,7 +533,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               FilledButton.icon(
-                onPressed: _play,
+                onPressed: _measuring ? null : _play,
                 icon: const Icon(Icons.play_arrow),
                 label: const Text('Play'),
               ),
@@ -469,7 +543,7 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
                 label: const Text('Pause'),
               ),
               OutlinedButton.icon(
-                onPressed: _speaking ? _stop : null,
+                onPressed: _speaking || _measuring ? _stop : null,
                 icon: const Icon(Icons.stop),
                 label: const Text('Stop'),
               ),
@@ -484,8 +558,12 @@ class _LanguageTestPageState extends State<LanguageTestPage> {
                 icon: const Icon(Icons.skip_next),
               ),
               TextButton(
-                onPressed: _measureSpeed,
-                child: const Text('Measure speed'),
+                onPressed: _measuring ? null : _measureSpeed,
+                child: Text(
+                  _measuring
+                      ? 'Measuring…'
+                      : 'Measure speed at ${_rate.toStringAsFixed(1)}×',
+                ),
               ),
             ],
           ),
