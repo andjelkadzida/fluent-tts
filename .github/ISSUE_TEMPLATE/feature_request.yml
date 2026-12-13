@@ -1,0 +1,38 @@
+name: Feature request
+description: Suggest an improvement or new capability for fluent_tts
+title: "[Feature]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security vulnerabilities, please use [private vulnerability reporting](https://github.com/andjelkadzida/fluent-tts/security/advisories/new) instead of opening a public issue.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to do, and what limitation are you running into?
+      placeholder: Describe the problem this feature would solve.
+    validations:
+      required: true
+  - type: textarea
+    id: proposed-solution
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior or API you would like to see.
+      placeholder: Explain how you imagine this working.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: What workarounds or alternative solutions have you considered?
+    validations:
+      required: false
+  - type: textarea
+    id: additional-context
+    attributes:
+      label: Additional context
+      description: Add examples or context that would help explain the request.
+    validations:
+      required: false

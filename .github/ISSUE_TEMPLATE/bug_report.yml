@@ -1,0 +1,81 @@
+name: Bug report
+description: Report a reproducible problem with fluent_tts
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security vulnerabilities, please use [private vulnerability reporting](https://github.com/andjelkadzida/fluent-tts/security/advisories/new) instead of opening a public issue.
+  - type: input
+    id: package-version
+    attributes:
+      label: fluent_tts version
+      description: Which version of the package are you using?
+      placeholder: e.g. 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      description: Where does the problem occur?
+      options:
+        - Android
+        - iOS
+        - macOS
+        - Web
+        - Windows
+        - Linux
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: OS and version
+      description: Include the OS version and browser version if applicable.
+      placeholder: e.g. Android 15, Chrome 131
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen?
+      placeholder: Describe the expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead?
+      placeholder: Describe what happened, including any error messages.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Provide the smallest steps or example that reproduces the problem.
+      placeholder: |
+        1. Configure...
+        2. Call...
+        3. Observe...
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Minimal code sample
+      description: Add a small Dart snippet if it helps reproduce the problem.
+      render: dart
+    validations:
+      required: false
+  - type: textarea
+    id: additional-context
+    attributes:
+      label: Additional context
+      description: Add any other context, logs, or screenshots that may help.
+    validations:
+      required: false
